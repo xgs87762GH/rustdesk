@@ -30,8 +30,17 @@ class _OutgoingClient extends Fake implements RustdeskImpl {
       {required String k, required String v, dynamic hint}) async {}
   @override
   String translate(
-          {required String name, required String locale, dynamic hint}) =>
-      '';
+          {required String name, required String locale, dynamic hint}) {
+    const visible = {
+      'Devices',
+      'Connect with an ID or choose a device below',
+      'Transfer file',
+      'View camera',
+      'Terminal',
+      'TCP tunneling',
+    };
+    return visible.contains(name) ? name : '';
+  }
   @override
   Future<String> mainGetLastRemoteId({dynamic hint}) async => '';
   @override
@@ -64,5 +73,28 @@ void main() {
 
     expect(tester.widget<TextField>(field).controller!.selection,
         const TextSelection.collapsed(offset: 3));
+  }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+  testWidgets('desktop connection page exposes UU-style header and quick actions',
+      (tester) async {
+    isTest = true;
+    platformFFI.setBindingForTesting(_OutgoingClient());
+    await initGlobalFFI();
+    await tester.pumpWidget(MaterialApp(
+      theme: MyTheme.lightTheme,
+      home: ChangeNotifierProvider.value(
+        value: gFFI.peerTabModel,
+        child: const Scaffold(body: ConnectionPage()),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Devices'), findsOneWidget);
+    expect(find.text('Connect with an ID or choose a device below'),
+        findsOneWidget);
+    expect(find.text('Transfer file'), findsOneWidget);
+    expect(find.text('View camera'), findsOneWidget);
+    expect(find.text('Terminal'), findsOneWidget);
+    expect(find.text('TCP tunneling'), findsOneWidget);
   }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 }
