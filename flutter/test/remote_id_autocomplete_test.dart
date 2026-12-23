@@ -19,6 +19,8 @@ class _OutgoingClient extends Fake implements RustdeskImpl {
   @override
   bool mainIsOptionFixed({required String key, dynamic hint}) => false;
   @override
+  String mainGetBuildinOption({required String key, dynamic hint}) => '';
+  @override
   String mainGetLocalOption({required String key, dynamic hint}) => '';
   @override
   String getLocalFlutterOption({required String k, dynamic hint}) =>

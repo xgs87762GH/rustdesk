@@ -84,6 +84,29 @@ class _ConnectionPageState extends State<ConnectionPage> {
       slivers: [
         SliverList(
             delegate: SliverChildListDelegate([
+          Padding(
+            padding: const EdgeInsets.fromLTRB(6, 10, 6, 0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  translate('Devices'),
+                  style: const TextStyle(
+                    fontSize: 20,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  translate('Connect with an ID or choose a device below'),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: MyTheme.darkGray,
+                  ),
+                ),
+              ],
+            ),
+          ),
           if (!bind.isCustomClient() && !isIOS)
             Obx(() => _buildUpdateUI(stateGlobal.updateUrl.value)),
           _buildRemoteIDTextField(),
@@ -149,13 +172,15 @@ class _ConnectionPageState extends State<ConnectionPage> {
   /// Search for a peer and connect to it if the id exists.
   Widget _buildRemoteIDTextField() {
     final w = SizedBox(
-      height: 84,
+      height: 92,
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
         child: Ink(
           decoration: BoxDecoration(
             color: Theme.of(context).cardColor,
-            borderRadius: BorderRadius.all(Radius.circular(13)),
+            borderRadius: BorderRadius.all(Radius.circular(16)),
+            border: Border.all(
+                color: Theme.of(context).dividerColor.withOpacity(0.25)),
           ),
           child: Row(
             children: <Widget>[
@@ -337,10 +362,19 @@ class _ConnectionPageState extends State<ConnectionPage> {
               SizedBox(
                 width: 60,
                 height: 60,
-                child: IconButton(
-                  icon: const Icon(Icons.arrow_forward,
-                      color: MyTheme.darkGray, size: 45),
-                  onPressed: onConnect,
+                child: Center(
+                  child: SizedBox(
+                    width: 44,
+                    height: 44,
+                    child: IconButton(
+                      icon: const Icon(Icons.arrow_forward_rounded,
+                          color: Colors.white, size: 24),
+                      style: IconButton.styleFrom(
+                        backgroundColor: MyTheme.accent,
+                      ),
+                      onPressed: onConnect,
+                    ),
+                  ),
                 ),
               ),
             ],

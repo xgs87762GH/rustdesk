@@ -120,8 +120,14 @@ class _PeerTabPageState extends State<PeerTabPage>
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Expanded(
-                        child: visibleContextMenuListener(
-                            _createSwitchBar(context))),
+                        child: (isDesktop &&
+                                !isWebDesktop &&
+                                !bind.isOutgoingOnly() &&
+                                !bind.isIncomingOnly() &&
+                                !model.multiSelectionMode)
+                            ? const SizedBox.shrink()
+                            : visibleContextMenuListener(
+                                _createSwitchBar(context))),
                     if (stateGlobal.isPortrait.isTrue)
                       ..._portraitRightActions(context)
                     else
@@ -154,9 +160,8 @@ class _PeerTabPageState extends State<PeerTabPage>
               color: Theme.of(context).colorScheme.background,
               borderRadius: BorderRadius.circular(6));
           final decoBorder = BoxDecoration(
-              border: Border(
-            bottom: BorderSide(width: 2, color: color!),
-          ));
+              color: MyTheme.accent.withOpacity(0.12),
+              borderRadius: BorderRadius.circular(8));
           counter += 1;
           return ReorderableDragStartListener(
               key: ValueKey(t),

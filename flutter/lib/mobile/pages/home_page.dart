@@ -81,6 +81,10 @@ class HomePageState extends State<HomePage> {
           ),
           bottomNavigationBar: BottomNavigationBar(
             key: navigationBarKey,
+            backgroundColor: Theme.of(context).colorScheme.surface,
+            elevation: 8,
+            selectedFontSize: 12,
+            unselectedFontSize: 12,
             items: _pages
                 .map((page) =>
                     BottomNavigationBarItem(icon: page.icon, label: page.title))

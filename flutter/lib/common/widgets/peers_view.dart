@@ -192,9 +192,9 @@ class _PeersViewState extends State<_PeersView>
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 Icon(
-                  Icons.sentiment_very_dissatisfied_rounded,
+                  Icons.devices_other_rounded,
                   color: Theme.of(context).tabBarTheme.labelColor,
-                  size: 40,
+                  size: 44,
                 ).paddingOnly(bottom: 10),
                 Text(
                   translate(
@@ -251,12 +251,12 @@ class _PeersViewState extends State<_PeersView>
               // and the peers change event will trigger _buildPeersView().
               return !isPortrait
                   ? Obx(() => peerCardUiType.value == PeerUiType.list
-                      ? Container(height: 45, child: visibilityChild)
+                      ? Container(height: 60, child: visibilityChild)
                       : peerCardUiType.value == PeerUiType.grid
                           ? SizedBox(
-                              width: 220, height: 140, child: visibilityChild)
+                              width: 220, height: 150, child: visibilityChild)
                           : SizedBox(
-                              width: 220, height: 42, child: visibilityChild))
+                              width: 220, height: 48, child: visibilityChild))
                   : Container(child: visibilityChild);
             }
 
@@ -285,7 +285,7 @@ class _PeersViewState extends State<_PeersView>
                     : DynamicGridView.builder(
                         gridDelegate: SliverGridDelegateWithWrapping(
                             mainAxisSpacing: space / 2,
-                            crossAxisSpacing: space),
+                            crossAxisSpacing: space / 2),
                         itemCount: peers.length,
                         itemBuilder: (BuildContext context, int index) {
                           return buildOnePeer(peers[index], false);
