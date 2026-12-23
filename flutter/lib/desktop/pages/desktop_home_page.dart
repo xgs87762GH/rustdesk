@@ -13,6 +13,7 @@ import 'package:flutter_hbb/desktop/pages/connection_page.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_tab_page.dart';
 import 'package:flutter_hbb/desktop/widgets/uu_home_widgets.dart';
+import 'package:flutter_hbb/desktop/widgets/uu_sidebar.dart';
 import 'package:flutter_hbb/desktop/widgets/update_progress.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/ab_model.dart';
@@ -89,7 +90,7 @@ class _DesktopHomePageState extends State<DesktopHomePage>
                 const VerticalDivider(width: 1),
                 Expanded(
                   child: buildRightPane(context,
-                      showHeader: true, showLocalInfo: false),
+                      showHeader: true, showLocalInfo: true),
                 ),
               ],
             );
@@ -453,6 +454,11 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   }
 
   Widget _buildDesktopSidebar(BuildContext context) {
+    return const UuSidebar(section: UuSidebarSection.home);
+  }
+
+  // ignore: unused_element
+  Widget _buildLegacyDesktopSidebar(BuildContext context) {
     final theme = Theme.of(context);
     final textColor = theme.textTheme.titleLarge?.color;
     final isOutgoingOnly = bind.isOutgoingOnly();

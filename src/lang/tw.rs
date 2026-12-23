@@ -845,5 +845,12 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Online", "線上"),
         ("Offline", "離線"),
         ("Copy", "複製"),
+        ("All devices", "全部裝置"),
+        ("Remote assistance", "遠端協助"),
+        ("Start assist", "開始協助"),
+        ("Favorite devices", "收藏裝置"),
+        ("This device", "本機"),
+        ("Follow local window", "跟隨本端視窗"),
+        ("Keep remote resolution", "保持被控端解析度"),
     ].iter().cloned().collect();
 }

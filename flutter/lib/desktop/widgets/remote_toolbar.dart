@@ -23,6 +23,7 @@ import '../../models/platform_model.dart';
 import '../../common/shared_state.dart';
 import './popup_menu.dart';
 import './kb_layout_type_chooser.dart';
+import './resolution_adaptor.dart';
 import 'package:flutter_hbb/utils/scale.dart';
 import 'package:flutter_hbb/common/widgets/custom_scale_base.dart';
 
@@ -1766,16 +1767,16 @@ class _DisplayMenuState extends State<_DisplayMenu> {
     menuChildrenGetter(_IconSubmenuButtonState state) {
       final menuChildren = <Widget>[
         _screenAdjustor.adjustWindow(context),
-        viewStyle(customPercent: _customPercent),
-        scrollStyle(state, colorScheme),
-        imageQuality(),
-        codec(),
         if (ffi.connType == ConnType.defaultConn)
           _ResolutionsMenu(
             id: widget.id,
             ffi: widget.ffi,
             screenAdjustor: _screenAdjustor,
           ),
+        viewStyle(customPercent: _customPercent),
+        scrollStyle(state, colorScheme),
+        imageQuality(),
+        codec(),
         if (showVirtualDisplayMenu(ffi) && ffi.connType == ConnType.defaultConn)
           _SubmenuButton(
             ffi: widget.ffi,
@@ -2239,10 +2240,11 @@ class _ResolutionsMenu extends StatefulWidget {
 
 const double _kCustomResolutionEditingWidth = 42;
 const _kCustomResolutionValue = 'custom';
+const _kFollowLocalValue = 'auto';
+const _kKeepRemoteValue = 'original';
 
 class _ResolutionsMenuState extends State<_ResolutionsMenu> {
   String _groupValue = '';
-  Resolution? _localResolution;
 
   late final TextEditingController _customWidth =
       TextEditingController(text: rect?.width.toInt().toString() ?? '');
@@ -2255,14 +2257,6 @@ class _ResolutionsMenuState extends State<_ResolutionsMenu> {
   Rect? get rect => scaledRect();
   List<Resolution> get resolutions => pi.resolutions;
   bool get isWayland => bind.mainCurrentIsWayland();
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _getLocalResolutionWayland();
-    });
-  }
 
   Rect? scaledRect() {
     final scale = pi.scaleOfDisplay(pi.currentDisplay);
@@ -2282,28 +2276,48 @@ class _ResolutionsMenuState extends State<_ResolutionsMenu> {
   Widget build(BuildContext context) {
     final isVirtualDisplay = ffiModel.isVirtualDisplayResolution;
     final visible = ffiModel.keyboard &&
-        (isVirtualDisplay || resolutions.length > 1) &&
-        pi.currentDisplay != kAllDisplayValue;
+        pi.currentDisplay != kAllDisplayValue &&
+        (isVirtualDisplay || resolutions.isNotEmpty);
     if (!visible) return Offstage();
-    final showOriginalBtn =
-        ffiModel.isOriginalResolutionSet && !ffiModel.isOriginalResolution;
-    final showFitLocalBtn = !_isRemoteResolutionFitLocal();
     _setGroupValue();
     return _SubmenuButton(
       ffi: widget.ffi,
       menuChildren: <Widget>[
-            _OriginalResolutionMenuButton(context, showOriginalBtn),
-            _FitLocalResolutionMenuButton(context, showFitLocalBtn),
-            _customResolutionMenuButton(context, isVirtualDisplay),
-            _menuDivider(showOriginalBtn, showFitLocalBtn, isVirtualDisplay),
-          ] +
-          _supportedResolutionMenuButtons(),
+        RdoMenuButton<String>(
+          value: _kFollowLocalValue,
+          groupValue: _groupValue,
+          onChanged: _onModeChanged,
+          closeOnActivate: false,
+          ffi: widget.ffi,
+          child: Text(translate('Follow local window')),
+        ),
+        RdoMenuButton<String>(
+          value: _kKeepRemoteValue,
+          groupValue: _groupValue,
+          onChanged: _onModeChanged,
+          closeOnActivate: false,
+          ffi: widget.ffi,
+          child: Text(translate('Keep remote resolution')),
+        ),
+        if (isVirtualDisplay || resolutions.length > 1) Divider(),
+        if (isVirtualDisplay) _customResolutionMenuButton(context, true),
+        ..._supportedResolutionMenuButtons(),
+      ],
       child: Text(translate("Resolution")),
     );
   }
 
   _setGroupValue() {
     if (pi.currentDisplay == kAllDisplayValue) {
+      return;
+    }
+    final mode = resolutionFitMode();
+    if (mode == ResolutionFitMode.followLocal) {
+      _groupValue = _kFollowLocalValue;
+      return;
+    }
+    if (mode == ResolutionFitMode.keepRemote) {
+      _groupValue = _kKeepRemoteValue;
       return;
     }
     final lastGroupValue =
@@ -2316,51 +2330,47 @@ class _ResolutionsMenuState extends State<_ResolutionsMenu> {
     }
   }
 
-  _menuDivider(
-      bool showOriginalBtn, bool showFitLocalBtn, bool isVirtualDisplay) {
-    return Offstage(
-      offstage: !(showOriginalBtn || showFitLocalBtn || isVirtualDisplay),
-      child: Divider(),
-    );
-  }
-
-  Future<void> _getLocalResolutionWayland() async {
-    if (!isWayland) return _getLocalResolution();
-    try {
-      final window = await window_size.getWindowInfo();
-      final screen = window.screen;
-      if (screen != null) {
-        setState(() {
-          _localResolution = Resolution(
-            screen.frame.width.toInt(),
-            screen.frame.height.toInt(),
-          );
-        });
-      }
-    } catch (e) {
-      debugPrint('Failed to get local resolution on Wayland: $e');
-    }
-  }
-
-  _getLocalResolution() {
-    _localResolution = null;
-    final String mainDisplay = bind.mainGetMainDisplay();
-    if (mainDisplay.isNotEmpty) {
-      try {
-        final display = json.decode(mainDisplay);
-        if (display['w'] != null && display['h'] != null) {
-          _localResolution = Resolution(display['w'], display['h']);
-          if (isWeb) {
-            if (display['scaleFactor'] != null) {
-              _localResolution = Resolution(
-                (display['w'] / display['scaleFactor']).toInt(),
-                (display['h'] / display['scaleFactor']).toInt(),
+  Future<void> _onModeChanged(String? value) async {
+    if (value == null) return;
+    if (value == _kFollowLocalValue) {
+      await setResolutionFitMode(ResolutionFitMode.followLocal);
+      final adaptor = ResolutionAutoFit.find(widget.id);
+      if (adaptor != null) {
+        await adaptor.applyAutoFit(force: true);
+      } else {
+        final views = WidgetsBinding.instance.platformDispatcher.views;
+        if (views.isNotEmpty) {
+          final size = views.first.physicalSize;
+          if (size.width >= 200 && size.height >= 200) {
+            final temp = ResolutionAutoFit(id: widget.id, ffi: widget.ffi);
+            final r = temp.pickTarget(size);
+            if (r != null) {
+              await bind.sessionChangeResolution(
+                sessionId: ffi.sessionId,
+                display: pi.currentDisplay,
+                width: r.width,
+                height: r.height,
               );
             }
           }
         }
-      } catch (e) {
-        debugPrint('Failed to decode $mainDisplay, $e');
+      }
+      if (mounted) {
+        setState(() => _groupValue = _kFollowLocalValue);
+      }
+      return;
+    }
+    if (value == _kKeepRemoteValue) {
+      await setResolutionFitMode(ResolutionFitMode.keepRemote);
+      final display = pi.tryGetDisplayIfNotAllDisplay();
+      if (display != null &&
+          resolutions.any((e) =>
+              e.width == display.originalWidth &&
+              e.height == display.originalHeight)) {
+        await _changeResolution(display.originalWidth, display.originalHeight);
+      }
+      if (mounted) {
+        setState(() => _groupValue = _kKeepRemoteValue);
       }
     }
   }
@@ -2373,6 +2383,7 @@ class _ResolutionsMenuState extends State<_ResolutionsMenu> {
     stateGlobal.setLastResolutionGroupValue(
         widget.id, pi.currentDisplay, value);
     if (value == null) return;
+    await setResolutionFitMode(ResolutionFitMode.fixed);
 
     int? w;
     int? h;
@@ -2423,47 +2434,6 @@ class _ResolutionsMenuState extends State<_ResolutionsMenu> {
         }
       }
     });
-  }
-
-  Widget _OriginalResolutionMenuButton(
-      BuildContext context, bool showOriginalBtn) {
-    final display = pi.tryGetDisplayIfNotAllDisplay();
-    if (display == null) {
-      return Offstage();
-    }
-    if (!resolutions.any((e) =>
-        e.width == display.originalWidth &&
-        e.height == display.originalHeight)) {
-      return Offstage();
-    }
-    return Offstage(
-      offstage: !showOriginalBtn,
-      child: MenuButton(
-        onPressed: () =>
-            _changeResolution(display.originalWidth, display.originalHeight),
-        ffi: widget.ffi,
-        child: Text(
-            '${translate('resolution_original_tip')} ${display.originalWidth}x${display.originalHeight}'),
-      ),
-    );
-  }
-
-  Widget _FitLocalResolutionMenuButton(
-      BuildContext context, bool showFitLocalBtn) {
-    return Offstage(
-      offstage: !showFitLocalBtn,
-      child: MenuButton(
-        onPressed: () {
-          final resolution = _getBestFitResolution();
-          if (resolution != null) {
-            _changeResolution(resolution.width, resolution.height);
-          }
-        },
-        ffi: widget.ffi,
-        child: Text(
-            '${translate('resolution_fit_local_tip')} ${_localResolution?.width ?? 0}x${_localResolution?.height ?? 0}'),
-      ),
-    );
   }
 
   Widget _customResolutionMenuButton(BuildContext context, isVirtualDisplay) {
@@ -2517,37 +2487,6 @@ class _ResolutionsMenuState extends State<_ResolutionsMenu> {
           ffi: widget.ffi,
           child: Text('${e.width}x${e.height}')))
       .toList();
-
-  Resolution? _getBestFitResolution() {
-    if (_localResolution == null) {
-      return null;
-    }
-
-    if (ffiModel.isVirtualDisplayResolution) {
-      return _localResolution!;
-    }
-
-    for (final r in resolutions) {
-      if (r.width == _localResolution!.width &&
-          r.height == _localResolution!.height) {
-        return r;
-      }
-    }
-
-    return null;
-  }
-
-  bool _isRemoteResolutionFitLocal() {
-    if (_localResolution == null) {
-      return true;
-    }
-    final bestFitResolution = _getBestFitResolution();
-    if (bestFitResolution == null) {
-      return true;
-    }
-    return bestFitResolution.width == rect?.width.toInt() &&
-        bestFitResolution.height == rect?.height.toInt();
-  }
 }
 
 class _KeyboardMenu extends StatelessWidget {

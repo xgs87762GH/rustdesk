@@ -207,6 +207,19 @@ class PeerTabModel with ChangeNotifier {
     return selectedPeers.firstWhereOrNull((p) => p.id == id) != null;
   }
 
+  /// Selects a single peer as the featured device (used by the UU sidebar).
+  selectSingle(Peer peer) {
+    _selectedPeers = [peer];
+    notifyListeners();
+  }
+
+  /// Clears the featured device selection.
+  clearSelection() {
+    if (_selectedPeers.isEmpty) return;
+    _selectedPeers = [];
+    notifyListeners();
+  }
+
   setShiftDown(bool v) {
     if (_isShiftDown != v) {
       _isShiftDown = v;

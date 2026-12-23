@@ -7,6 +7,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/widgets/uu_home_widgets.dart';
+import 'package:flutter_hbb/desktop/widgets/uu_sidebar.dart';
 import 'package:flutter_hbb/desktop/widgets/popup_menu.dart';
 import 'package:flutter_hbb/models/peer_tab_model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
@@ -243,10 +244,19 @@ class _ConnectionPageState extends State<ConnectionPage>
     Get.put<TextEditingController>(_idEditingController);
     Get.put<IDTextEditingController>(_idController);
     windowManager.addListener(this);
+    uuFocusRemoteIdRequest.addListener(_onUuFocusRequest);
+  }
+
+  void _onUuFocusRequest() {
+    if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _idFocusNode.requestFocus();
+    });
   }
 
   @override
   void dispose() {
+    uuFocusRemoteIdRequest.removeListener(_onUuFocusRequest);
     _idController.dispose();
     windowManager.removeListener(this);
     _allPeersLoader.clear();

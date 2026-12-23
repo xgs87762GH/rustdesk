@@ -14,6 +14,7 @@ import 'package:flutter_hbb/common/widgets/keyboard_shortcuts/page_body.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_keyboard_shortcuts_page.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_tab_page.dart';
 import 'package:flutter_hbb/desktop/widgets/remote_toolbar.dart';
+import 'package:flutter_hbb/desktop/widgets/uu_sidebar.dart';
 import 'package:flutter_hbb/mobile/widgets/dialog.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/printer_model.dart';
@@ -276,32 +277,147 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return Scaffold(
-      backgroundColor: Theme.of(context).colorScheme.background,
-      body: _buildBlock(
-        children: <Widget>[
-          SizedBox(
-            width: _kTabWidth,
-            child: Column(
-              children: [
-                _header(context),
-                Flexible(child: _listView(tabs: _settingTabs())),
-              ],
-            ),
-          ),
-          const VerticalDivider(width: 1),
-          Expanded(
-            child: Container(
-              color: Theme.of(context).scaffoldBackgroundColor,
-              child: PageView(
-                controller: controller,
-                physics: NeverScrollableScrollPhysics(),
-                children: _children(),
+    return LayoutBuilder(builder: (context, constraints) {
+      if (!isWeb && constraints.maxWidth >= 980) {
+        return _buildUuLayout(context);
+      }
+      return Scaffold(
+        backgroundColor: Theme.of(context).colorScheme.background,
+        body: _buildBlock(
+          children: <Widget>[
+            SizedBox(
+              width: _kTabWidth,
+              child: Column(
+                children: [
+                  _header(context),
+                  Flexible(child: _listView(tabs: _settingTabs())),
+                ],
               ),
             ),
-          )
+            const VerticalDivider(width: 1),
+            Expanded(
+              child: Container(
+                color: Theme.of(context).scaffoldBackgroundColor,
+                child: PageView(
+                  controller: controller,
+                  physics: NeverScrollableScrollPhysics(),
+                  children: _children(),
+                ),
+              ),
+            )
+          ],
+        ),
+      );
+    });
+  }
+
+  /// UU Remote style layout: the shared global sidebar on the left and a
+  /// white panel with a big "Settings" title, horizontal tabs and cards.
+  Widget _buildUuLayout(BuildContext context) {
+    final palette = UuPalette.of(context);
+    return Scaffold(
+      backgroundColor: palette.sidebarBg,
+      body: _buildBlock(
+        children: <Widget>[
+          const UuSidebar(section: UuSidebarSection.settings),
+          Expanded(
+            child: ClipRRect(
+              borderRadius: const BorderRadius.only(
+                topLeft: Radius.circular(16),
+                bottomLeft: Radius.circular(16),
+              ),
+              child: Container(
+                color: palette.panelBg,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(36, 26, 36, 0),
+                      child: Text(
+                        translate('Settings'),
+                        style: TextStyle(
+                          fontSize: 28,
+                          fontWeight: FontWeight.w700,
+                          color: palette.text,
+                        ),
+                      ),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(36, 10, 36, 0),
+                      child: _buildHorizontalTabs(palette),
+                    ),
+                    Expanded(
+                      child: PageView(
+                        controller: controller,
+                        physics: const NeverScrollableScrollPhysics(),
+                        children: _children(),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ],
       ),
+    );
+  }
+
+  Widget _buildHorizontalTabs(UuPalette palette) {
+    final tabs = _settingTabs();
+    return Container(
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: palette.border)),
+      ),
+      child: Obx(() {
+        return Row(
+          children: tabs.map((tab) {
+            final selected = tab.key == selectedTab.value;
+            return Padding(
+              padding: const EdgeInsets.only(right: 30),
+              child: InkWell(
+                onTap: () {
+                  final index = DesktopSettingPage.tabKeys.indexOf(tab.key);
+                  if (index == -1) return;
+                  if (selectedTab.value != tab.key) {
+                    controller.jumpToPage(index);
+                  }
+                  selectedTab.value = tab.key;
+                },
+                hoverColor: Colors.transparent,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Text(
+                        translate(tab.label),
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight:
+                              selected ? FontWeight.w600 : FontWeight.w400,
+                          color: selected
+                              ? palette.accent
+                              : palette.text.withOpacity(0.72),
+                        ),
+                      ),
+                    ),
+                    AnimatedContainer(
+                      duration: const Duration(milliseconds: 160),
+                      height: 3,
+                      width: selected ? 24 : 0,
+                      decoration: BoxDecoration(
+                        color: palette.accent,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+          }).toList(),
+        );
+      }),
     );
   }
 
@@ -2721,36 +2837,64 @@ Widget _Card(
     {required String title,
     required List<Widget> children,
     List<Widget>? title_suffix}) {
-  return Row(
-    children: [
-      Flexible(
-        child: SizedBox(
-          width: _kCardFixedWidth,
-          child: Card(
+  return Builder(builder: (context) {
+    final palette = UuPalette.of(context);
+    final content = <Widget>[];
+    for (var i = 0; i < children.length; i++) {
+      content.add(children[i]);
+      if (i != children.length - 1) {
+        content.add(Divider(
+          height: 1,
+          indent: 20,
+          endIndent: 20,
+          color: palette.border.withOpacity(0.75),
+        ));
+      }
+    }
+    return Padding(
+      padding: const EdgeInsets.only(left: 32, right: 32, top: 16),
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 880),
+          child: Container(
+            decoration: BoxDecoration(
+              color: palette.panelBg,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: palette.border),
+            ),
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                        child: Text(
-                      translate(title),
-                      textAlign: TextAlign.start,
-                      style: const TextStyle(
-                        fontSize: _kTitleFontSize,
-                      ),
-                    )),
-                    ...?title_suffix
-                  ],
-                ).marginOnly(left: _kContentHMargin, top: 10, bottom: 10),
-                ...children
-                    .map((e) => e.marginOnly(top: 4, right: _kContentHMargin)),
+                if (title.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 2),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            translate(title),
+                            textAlign: TextAlign.start,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: palette.secondary,
+                            ),
+                          ),
+                        ),
+                        ...?title_suffix
+                      ],
+                    ),
+                  ),
+                ...content,
+                const SizedBox(height: 4),
               ],
-            ).marginOnly(bottom: 10),
-          ).marginOnly(left: _kCardLeftMargin, top: 15),
+            ),
+          ),
         ),
       ),
-    ],
-  );
+    );
+  });
 }
 
 // ignore: non_constant_identifier_names
@@ -2799,43 +2943,71 @@ Widget _OptionCheckBox(
     enabled = false;
   }
 
-  return GestureDetector(
-    child: Obx(
-      () => Row(
-        children: [
-          Checkbox(
-                  value: ref.value,
-                  onChanged: enabled && !isOptFixed ? onChanged : null)
-              .marginOnly(right: 5),
-          Offstage(
-            offstage: !ref.value || checkedIcon == null,
-            child: checkedIcon?.marginOnly(right: 5),
-          ),
-          // Without `trailing`, keep the original Expanded(Text) layout.
-          if (trailing == null)
-            Expanded(
-                child: Text(
-              translate(label),
-              style: TextStyle(color: disabledTextColor(context, enabled)),
-            ))
-          else ...[
-            Flexible(
-              child: Text(
-                translate(label),
-                style: TextStyle(color: disabledTextColor(context, enabled)),
+  return Material(
+    color: Colors.transparent,
+    child: InkWell(
+      onTap: enabled && !isOptFixed
+          ? () {
+              onChanged(!ref.value);
+            }
+          : null,
+      hoverColor: Colors.transparent,
+      child: Obx(() {
+        final palette = UuPalette.of(context);
+        return Container(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+          child: Row(
+            children: [
+              if (ref.value && checkedIcon != null)
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: checkedIcon,
+                ),
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        translate(label),
+                        style: TextStyle(
+                          fontSize: 15,
+                          color: disabledTextColor(context, enabled),
+                        ),
+                      ),
+                    ),
+                    if (trailing != null) ...[
+                      const SizedBox(width: 6),
+                      trailing,
+                    ],
+                  ],
+                ),
               ),
-            ),
-            trailing,
-            const Spacer(),
-          ],
-        ],
-      ),
-    ).marginOnly(left: _kCheckBoxLeftMargin),
-    onTap: enabled && !isOptFixed
-        ? () {
-            onChanged(!ref.value);
-          }
-        : null,
+              const SizedBox(width: 12),
+              Text(
+                ref.value ? translate('On') : translate('Off'),
+                style: TextStyle(
+                  fontSize: 14,
+                  color: palette.text.withOpacity(0.72),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Transform.scale(
+                scale: 0.82,
+                child: Switch(
+                  value: ref.value,
+                  onChanged: enabled && !isOptFixed ? onChanged : null,
+                  activeColor: Colors.white,
+                  activeTrackColor: palette.accent,
+                  inactiveThumbColor: Colors.white,
+                  inactiveTrackColor: palette.switchOff,
+                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+              ),
+            ],
+          ),
+        );
+      }),
+    ),
   );
 }
 
