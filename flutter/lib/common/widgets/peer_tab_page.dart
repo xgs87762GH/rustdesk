@@ -27,7 +27,8 @@ import '../../common.dart';
 import '../../models/platform_model.dart';
 
 class PeerTabPage extends StatefulWidget {
-  const PeerTabPage({Key? key}) : super(key: key);
+  final bool embedded;
+  const PeerTabPage({Key? key, this.embedded = false}) : super(key: key);
   @override
   State<PeerTabPage> createState() => _PeerTabPageState();
 }
@@ -44,36 +45,48 @@ EdgeInsets? _menuPadding() {
 
 class _PeerTabPageState extends State<PeerTabPage>
     with SingleTickerProviderStateMixin {
-  final List<_TabEntry> entries = [
-    _TabEntry(RecentPeersView(
-      menuPadding: _menuPadding(),
-    )),
-    _TabEntry(FavoritePeersView(
-      menuPadding: _menuPadding(),
-    )),
-    _TabEntry(DiscoveredPeersView(
-      menuPadding: _menuPadding(),
-    )),
-    _TabEntry(
-        AddressBook(
-          menuPadding: _menuPadding(),
-        ),
-        ({dynamic hint}) => gFFI.abModel.pullAb(
-            force: hint == null ? ForcePullAb.listAndCurrent : null,
-            quiet: false)),
-    _TabEntry(
-      MyGroup(
-        menuPadding: _menuPadding(),
-      ),
-      ({dynamic hint}) => gFFI.groupModel.pull(force: hint == null),
-    ),
-  ];
+  late final List<_TabEntry> entries;
   RelativeRect? mobileTabContextMenuPos;
 
   final isOptVisiableFixed = isOptionFixed(kOptionPeerTabVisible);
 
   _PeerTabPageState() {
     _loadLocalOptions();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    final embedded = widget.embedded;
+    entries = [
+      _TabEntry(RecentPeersView(
+        menuPadding: _menuPadding(),
+        embedded: embedded,
+      )),
+      _TabEntry(FavoritePeersView(
+        menuPadding: _menuPadding(),
+        embedded: embedded,
+      )),
+      _TabEntry(DiscoveredPeersView(
+        menuPadding: _menuPadding(),
+        embedded: embedded,
+      )),
+      _TabEntry(
+          AddressBook(
+            menuPadding: _menuPadding(),
+            embedded: embedded,
+          ),
+          ({dynamic hint}) => gFFI.abModel.pullAb(
+              force: hint == null ? ForcePullAb.listAndCurrent : null,
+              quiet: false)),
+      _TabEntry(
+        MyGroup(
+          menuPadding: _menuPadding(),
+          embedded: embedded,
+        ),
+        ({dynamic hint}) => gFFI.groupModel.pull(force: hint == null),
+      ),
+    ];
   }
 
   void _loadLocalOptions() {
@@ -107,8 +120,11 @@ class _PeerTabPageState extends State<PeerTabPage>
     }
 
     return Column(
+      mainAxisSize: widget.embedded ? MainAxisSize.min : MainAxisSize.max,
       textBaseline: TextBaseline.ideographic,
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: widget.embedded
+          ? CrossAxisAlignment.stretch
+          : CrossAxisAlignment.start,
       children: [
         Obx(() => SizedBox(
               height: 32,
@@ -120,11 +136,12 @@ class _PeerTabPageState extends State<PeerTabPage>
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Expanded(
-                        child: (isDesktop &&
-                                !isWebDesktop &&
-                                !bind.isOutgoingOnly() &&
-                                !bind.isIncomingOnly() &&
-                                !model.multiSelectionMode)
+                        child: (widget.embedded ||
+                                (isDesktop &&
+                                    !isWebDesktop &&
+                                    !bind.isOutgoingOnly() &&
+                                    !bind.isIncomingOnly() &&
+                                    !model.multiSelectionMode))
                             ? const SizedBox.shrink()
                             : visibleContextMenuListener(
                                 _createSwitchBar(context))),
@@ -195,9 +212,11 @@ class _PeerTabPageState extends State<PeerTabPage>
     final model = Provider.of<PeerTabModel>(context);
     Widget child;
     if (model.visibleEnabledOrderedIndexs.isEmpty) {
-      child = visibleContextMenuListener(Row(
-        children: [Expanded(child: InkWell())],
-      ));
+      child = widget.embedded
+          ? const SizedBox.shrink()
+          : visibleContextMenuListener(Row(
+              children: [Expanded(child: InkWell())],
+            ));
     } else {
       if (model.visibleEnabledOrderedIndexs.contains(model.currentTab)) {
         child = entries[model.currentTab].widget;
@@ -209,9 +228,10 @@ class _PeerTabPageState extends State<PeerTabPage>
         child = entries[0].widget;
       }
     }
-    return Expanded(
-        child: child.marginSymmetric(
-            vertical: (isDesktop || isWebDesktop) ? 12.0 : 6.0));
+    final margin = (isDesktop || isWebDesktop) ? 12.0 : 6.0;
+    return widget.embedded
+        ? child.marginSymmetric(vertical: margin)
+        : Expanded(child: child.marginSymmetric(vertical: margin));
   }
 
   Widget _createRefresh(

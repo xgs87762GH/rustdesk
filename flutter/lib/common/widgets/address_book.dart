@@ -27,7 +27,9 @@ final hideAbTagsPanel = false.obs;
 
 class AddressBook extends StatefulWidget {
   final EdgeInsets? menuPadding;
-  const AddressBook({Key? key, this.menuPadding}) : super(key: key);
+  final bool embedded;
+  const AddressBook({Key? key, this.menuPadding, this.embedded = false})
+      : super(key: key);
 
   @override
   State<StatefulWidget> createState() {
@@ -48,6 +50,11 @@ class _AddressBookState extends State<AddressBook> {
           return netWorkErrorWidget();
         } else {
           return Column(
+            mainAxisSize:
+                widget.embedded ? MainAxisSize.min : MainAxisSize.max,
+            crossAxisAlignment: widget.embedded
+                ? CrossAxisAlignment.stretch
+                : CrossAxisAlignment.center,
             children: [
               // NOT use Offstage to wrap LinearProgressIndicator
               if (gFFI.abModel.currentAbLoading.value &&
@@ -63,11 +70,23 @@ class _AddressBookState extends State<AddressBook> {
                   err: gFFI.abModel.currentAbPushError,
                   retry: null, // remove retry
                   close: () => gFFI.abModel.currentAbPushError.value = ''),
-              Expanded(
-                child: Obx(() => stateGlobal.isPortrait.isTrue
-                    ? _buildAddressBookPortrait()
-                    : _buildAddressBookLandscape()),
-              ),
+              if (widget.embedded) ...[
+                _buildAbDropdown().marginSymmetric(horizontal: 8.0),
+                if (!hideAbTagsPanel.value) ...[
+                  _buildTagHeader().marginOnly(left: 8.0, right: 8.0, top: 8.0),
+                  Container(
+                    width: double.infinity,
+                    child: _buildTags(embedded: true),
+                  ),
+                ],
+                _buildAbPermission(),
+                _buildPeersViews(embedded: true),
+              ] else
+                Expanded(
+                  child: Obx(() => stateGlobal.isPortrait.isTrue
+                      ? _buildAddressBookPortrait()
+                      : _buildAddressBookLandscape()),
+                ),
             ],
           );
         }
@@ -315,7 +334,7 @@ class _AddressBookState extends State<AddressBook> {
     );
   }
 
-  Widget _buildTags() {
+  Widget _buildTags({bool embedded = false}) {
     return Obx(() {
       List tags;
       if (gFFI.abModel.sortTags.value) {
@@ -349,20 +368,27 @@ class _AddressBookState extends State<AddressBook> {
             return tagBuilder(e);
           });
       final maxHeight = max(MediaQuery.of(context).size.height / 6, 100.0);
+      if (embedded) {
+        return ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 140),
+          child: gridView(false),
+        );
+      }
       return Obx(() => stateGlobal.isPortrait.isFalse
           ? gridView(false)
           : LimitedBox(maxHeight: maxHeight, child: gridView(true)));
     });
   }
 
-  Widget _buildPeersViews() {
-    return Expanded(
-      child: Align(
-          alignment: Alignment.topLeft,
-          child: AddressBookPeersView(
-            menuPadding: widget.menuPadding,
-          )),
+  Widget _buildPeersViews({bool embedded = false}) {
+    final peersView = Align(
+      alignment: Alignment.topLeft,
+      child: AddressBookPeersView(
+        menuPadding: widget.menuPadding,
+        embedded: embedded,
+      ),
     );
+    return embedded ? peersView : Expanded(child: peersView);
   }
 
   @protected

@@ -72,12 +72,14 @@ class _PeersView extends StatefulWidget {
   final PeerFilter? peerFilter;
   final PeerCardBuilder peerCardBuilder;
   final PeerTabIndex peerTabIndex;
+  final bool embedded;
 
   const _PeersView(
       {required this.peers,
       required this.peerCardBuilder,
       required this.peerTabIndex,
       this.peerFilter,
+      this.embedded = false,
       Key? key})
       : super(key: key);
 
@@ -265,6 +267,10 @@ class _PeersViewState extends State<_PeersView>
             // Simple demo can reproduce this issue.
             final Widget child = Obx(() => stateGlobal.isPortrait.isTrue
                 ? ListView.builder(
+                    shrinkWrap: widget.embedded,
+                    physics: widget.embedded
+                        ? const NeverScrollableScrollPhysics()
+                        : null,
                     itemCount: peers.length,
                     itemBuilder: (BuildContext context, int index) {
                       return buildOnePeer(peers[index], true).marginOnly(
@@ -274,6 +280,10 @@ class _PeersViewState extends State<_PeersView>
                 : peerCardUiType.value == PeerUiType.list
                     ? ListView.builder(
                         controller: _scrollController,
+                        shrinkWrap: widget.embedded,
+                        physics: widget.embedded
+                            ? const NeverScrollableScrollPhysics()
+                            : null,
                         itemCount: peers.length,
                         itemBuilder: (BuildContext context, int index) {
                           return buildOnePeer(peers[index], false).marginOnly(
@@ -286,6 +296,10 @@ class _PeersViewState extends State<_PeersView>
                         gridDelegate: SliverGridDelegateWithWrapping(
                             mainAxisSpacing: space / 2,
                             crossAxisSpacing: space / 2),
+                        shrinkWrap: widget.embedded,
+                        physics: widget.embedded
+                            ? const NeverScrollableScrollPhysics()
+                            : null,
                         itemCount: peers.length,
                         itemBuilder: (BuildContext context, int index) {
                           return buildOnePeer(peers[index], false);
@@ -414,12 +428,14 @@ abstract class BasePeersView extends StatelessWidget {
   final PeerTabIndex peerTabIndex;
   final PeerFilter? peerFilter;
   final PeerCardBuilder peerCardBuilder;
+  final bool embedded;
 
   const BasePeersView({
     Key? key,
     required this.peerTabIndex,
     this.peerFilter,
     required this.peerCardBuilder,
+    this.embedded = false,
   }) : super(key: key);
 
   @override
@@ -446,16 +462,21 @@ abstract class BasePeersView extends StatelessWidget {
         peers: peers,
         peerFilter: peerFilter,
         peerCardBuilder: peerCardBuilder,
-        peerTabIndex: peerTabIndex);
+        peerTabIndex: peerTabIndex,
+        embedded: embedded);
   }
 }
 
 class RecentPeersView extends BasePeersView {
   RecentPeersView(
-      {Key? key, EdgeInsets? menuPadding, ScrollController? scrollController})
+      {Key? key,
+      EdgeInsets? menuPadding,
+      ScrollController? scrollController,
+      bool embedded = false})
       : super(
           key: key,
           peerTabIndex: PeerTabIndex.recent,
+          embedded: embedded,
           peerCardBuilder: (Peer peer) => RecentPeerCard(
             peer: peer,
             menuPadding: menuPadding,
@@ -472,10 +493,14 @@ class RecentPeersView extends BasePeersView {
 
 class FavoritePeersView extends BasePeersView {
   FavoritePeersView(
-      {Key? key, EdgeInsets? menuPadding, ScrollController? scrollController})
+      {Key? key,
+      EdgeInsets? menuPadding,
+      ScrollController? scrollController,
+      bool embedded = false})
       : super(
           key: key,
           peerTabIndex: PeerTabIndex.fav,
+          embedded: embedded,
           peerCardBuilder: (Peer peer) => FavoritePeerCard(
             peer: peer,
             menuPadding: menuPadding,
@@ -492,10 +517,14 @@ class FavoritePeersView extends BasePeersView {
 
 class DiscoveredPeersView extends BasePeersView {
   DiscoveredPeersView(
-      {Key? key, EdgeInsets? menuPadding, ScrollController? scrollController})
+      {Key? key,
+      EdgeInsets? menuPadding,
+      ScrollController? scrollController,
+      bool embedded = false})
       : super(
           key: key,
           peerTabIndex: PeerTabIndex.lan,
+          embedded: embedded,
           peerCardBuilder: (Peer peer) => DiscoveredPeerCard(
             peer: peer,
             menuPadding: menuPadding,
@@ -513,10 +542,14 @@ class DiscoveredPeersView extends BasePeersView {
 
 class AddressBookPeersView extends BasePeersView {
   AddressBookPeersView(
-      {Key? key, EdgeInsets? menuPadding, ScrollController? scrollController})
+      {Key? key,
+      EdgeInsets? menuPadding,
+      ScrollController? scrollController,
+      bool embedded = false})
       : super(
           key: key,
           peerTabIndex: PeerTabIndex.ab,
+          embedded: embedded,
           peerFilter: (Peer peer) =>
               _hitTag(gFFI.abModel.selectedTags, peer.tags),
           peerCardBuilder: (Peer peer) => AddressBookPeerCard(
@@ -556,10 +589,14 @@ class AddressBookPeersView extends BasePeersView {
 
 class MyGroupPeerView extends BasePeersView {
   MyGroupPeerView(
-      {Key? key, EdgeInsets? menuPadding, ScrollController? scrollController})
+      {Key? key,
+      EdgeInsets? menuPadding,
+      ScrollController? scrollController,
+      bool embedded = false})
       : super(
           key: key,
           peerTabIndex: PeerTabIndex.group,
+          embedded: embedded,
           peerFilter: filter,
           peerCardBuilder: (Peer peer) => MyGroupPeerCard(
             peer: peer,

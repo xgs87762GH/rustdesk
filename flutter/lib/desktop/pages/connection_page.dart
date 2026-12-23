@@ -5,11 +5,13 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
-import 'package:flutter_hbb/common/widgets/connection_page_title.dart';
 import 'package:flutter_hbb/consts.dart';
+import 'package:flutter_hbb/desktop/widgets/uu_home_widgets.dart';
 import 'package:flutter_hbb/desktop/widgets/popup_menu.dart';
+import 'package:flutter_hbb/models/peer_tab_model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
 import 'package:get/get.dart';
+import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:flutter_hbb/models/peer_model.dart';
@@ -189,7 +191,14 @@ class _OnlineStatusWidgetState extends State<OnlineStatusWidget> {
 
 /// Connection page for connecting to a remote peer.
 class ConnectionPage extends StatefulWidget {
-  const ConnectionPage({Key? key}) : super(key: key);
+  final bool showHeader;
+  final bool showLocalInfo;
+
+  const ConnectionPage({
+    Key? key,
+    this.showHeader = true,
+    this.showLocalInfo = false,
+  }) : super(key: key);
 
   @override
   State<ConnectionPage> createState() => _ConnectionPageState();
@@ -304,52 +313,343 @@ class _ConnectionPageState extends State<ConnectionPage>
   @override
   Widget build(BuildContext context) {
     final isOutgoingOnly = bind.isOutgoingOnly();
+    final titleColor = Theme.of(context).textTheme.titleLarge?.color;
     return Column(
       children: [
         Expanded(
-            child: Column(
-          children: [
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.fromLTRB(20, 18, 20, 8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    translate('Devices'),
-                    style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.w700,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final compact = constraints.maxWidth < 720;
+              return SingleChildScrollView(
+                padding: EdgeInsets.fromLTRB(
+                  compact ? 16 : 28,
+                  compact ? 12 : 20,
+                  compact ? 16 : 28,
+                  24,
+                ),
+                child: Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 1076),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (widget.showHeader)
+                          _buildPageHeader(context, compact, titleColor),
+                        if (widget.showHeader) const SizedBox(height: 16),
+                        _buildHeroAndActions(context, compact),
+                        const SizedBox(height: 16),
+                        _buildQuickConnectCard(context),
+                        if (widget.showLocalInfo && !isOutgoingOnly) ...[
+                          const SizedBox(height: 16),
+                          const UuLocalInfoCard(),
+                        ],
+                        const SizedBox(height: 18),
+                        _buildPeerSection(context),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    translate('Connect with an ID or choose a device below'),
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Theme.of(context)
-                          .textTheme
-                          .titleLarge
-                          ?.color
-                          ?.withOpacity(0.55),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Row(
-              children: [
-                Flexible(child: _buildRemoteIDTextField(context)),
-              ],
-            ).marginOnly(top: 8),
-            SizedBox(height: 12),
-            Divider().paddingOnly(right: 12),
-            Expanded(child: PeerTabPage()),
-          ],
-        ).paddingOnly(left: 12.0)),
+                ),
+              );
+            },
+          ),
+        ),
         if (!isOutgoingOnly) const Divider(height: 1),
         if (!isOutgoingOnly) OnlineStatusWidget()
       ],
+    );
+  }
+
+  Widget _buildPageHeader(
+      BuildContext context, bool compact, Color? titleColor) {
+    return _buildPeerWatcher((peer) {
+      final title = peer == null ? translate('Devices') : _peerName(peer);
+      return Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: compact ? 20 : 22,
+                          fontWeight: FontWeight.w700,
+                          color: titleColor,
+                        ),
+                      ),
+                    ),
+                    if (peer != null) ...[
+                      const SizedBox(width: 8),
+                      _onlineBadge(peer.online),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  translate('Connect with an ID or choose a device below'),
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: titleColor?.withOpacity(0.55),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    });
+  }
+
+  Widget _onlineBadge(bool online) {
+    final color =
+        online ? const Color(0xFF1FA971) : Theme.of(context).hintColor;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.12),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 4),
+          Text(
+            translate(online ? 'Online' : 'Offline'),
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildHeroAndActions(BuildContext context, bool compact) {
+    return _buildPeerWatcher((peer) {
+      final name = peer == null ? translate('Remote Desktop') : _peerName(peer);
+      return UuCard(
+        padding: EdgeInsets.zero,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            UuHeroPreview(
+              title: name,
+              platform: peer?.platform ?? '',
+              online: peer?.online,
+              actionLabel: translate(peer == null ? 'Connect' : 'Enter desktop'),
+              compact: compact,
+              onAction: () {
+                if (peer != null) {
+                  connect(context, peer.id);
+                } else {
+                  _idFocusNode.requestFocus();
+                }
+              },
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 4, 10, 4),
+              child: _buildQuickActions(context),
+            ),
+          ],
+        ),
+      );
+    });
+  }
+
+  Widget _buildQuickActions(BuildContext context) {
+    final actions = <Widget>[
+      UuQuickActionTile(
+        icon: Icons.folder_open_rounded,
+        label: translate('Transfer file'),
+        onTap: () => onConnect(isFileTransfer: true),
+      ),
+      if (!isViewCameraMenuHidden())
+        UuQuickActionTile(
+          icon: Icons.videocam_outlined,
+          label: translate('View camera'),
+          onTap: () => onConnect(isViewCamera: true),
+        ),
+      if (!isTerminalMenuHidden())
+        UuQuickActionTile(
+          icon: Icons.terminal_rounded,
+          label: translate('Terminal'),
+          onTap: () => onConnect(isTerminal: true),
+        ),
+      if (isDesktop && !isTcpTunnelingMenuHidden())
+        UuQuickActionTile(
+          icon: Icons.lan_outlined,
+          label: translate('TCP tunneling'),
+          onTap: () => onConnect(isTcpTunneling: true),
+        ),
+    ];
+    if (actions.isEmpty) return const SizedBox.shrink();
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = constraints.maxWidth >= 640 ? actions.length : 2;
+        final width = (constraints.maxWidth - 8 * (columns - 1)) / columns;
+        return Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: actions
+              .map((action) => SizedBox(width: width, child: action))
+              .toList(),
+        );
+      },
+    );
+  }
+
+  Widget _buildQuickConnectCard(BuildContext context) {
+    final theme = Theme.of(context);
+    final textColor = theme.textTheme.titleLarge?.color;
+    return UuCard(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            translate('Quick Connect'),
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: textColor,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            translate('Enter a remote ID to start a remote session'),
+            style: TextStyle(
+              fontSize: 12,
+              color: textColor?.withOpacity(0.55),
+            ),
+          ),
+          const SizedBox(height: 12),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final field = _buildRemoteIdAutocomplete(context);
+              final connectButton = _buildConnectButton();
+              final moreButton = _buildMoreButton(context);
+              if (constraints.maxWidth >= 560) {
+                return Row(
+                  children: [
+                    Expanded(child: field),
+                    const SizedBox(width: 10),
+                    connectButton,
+                    const SizedBox(width: 8),
+                    moreButton,
+                  ],
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  field,
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(child: connectButton),
+                      const SizedBox(width: 8),
+                      moreButton,
+                    ],
+                  ),
+                ],
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildConnectButton() {
+    return SizedBox(
+      height: 44,
+      child: ElevatedButton(
+        style: ElevatedButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
+          shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10)),
+        ),
+        onPressed: () => onConnect(),
+        child: Text(translate("Connect")),
+      ),
+    );
+  }
+
+  Widget _buildPeerSection(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Consumer<PeerTabModel>(
+          builder: (context, model, child) => Padding(
+            padding: const EdgeInsets.only(left: 4, bottom: 8),
+            child: Text(
+              translate(model.tabTooltip(model.currentTab)),
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ),
+        UuCard(
+          padding: const EdgeInsets.fromLTRB(8, 6, 8, 8),
+          child: PeerTabPage(embedded: true),
+        ),
+      ],
+    );
+  }
+
+  Peers _peersForTab(int tab) {
+    switch (tab) {
+      case 1:
+        return gFFI.favoritePeersModel;
+      case 2:
+        return gFFI.lanPeersModel;
+      case 3:
+        return gFFI.abModel.peersModel;
+      case 4:
+        return gFFI.groupModel.peersModel;
+      case 0:
+      default:
+        return gFFI.recentPeersModel;
+    }
+  }
+
+  Peer? _featuredPeer(PeerTabModel tabModel, Peers peers) {
+    if (tabModel.selectedPeers.isNotEmpty) {
+      return tabModel.selectedPeers.first;
+    }
+    if (peers.peers.isEmpty) return null;
+    for (final peer in peers.peers) {
+      if (peer.online) return peer;
+    }
+    return peers.peers.first;
+  }
+
+  String _peerName(Peer peer) {
+    final candidates = [peer.alias, peer.hostname, peer.username, peer.getId()];
+    for (final candidate in candidates) {
+      if (candidate.trim().isNotEmpty) return candidate;
+    }
+    return peer.getId();
+  }
+
+  Widget _buildPeerWatcher(Widget Function(Peer? peer) builder) {
+    final tabModel = Provider.of<PeerTabModel>(context);
+    final peers = _peersForTab(tabModel.currentTab);
+    return AnimatedBuilder(
+      animation: Listenable.merge([tabModel, peers]),
+      builder: (context, child) => builder(_featuredPeer(tabModel, peers)),
     );
   }
 
@@ -403,346 +703,264 @@ class _ConnectionPageState extends State<ConnectionPage>
     );
   }
 
-  /// UI for the remote ID TextField.
-  /// Search for a peer.
-  Widget _quickAction(
-      BuildContext context, IconData icon, String label, VoidCallback onTap) {
-    return InkWell(
-      borderRadius: BorderRadius.circular(10),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.background,
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(icon, size: 17),
-          const SizedBox(width: 7),
-          Text(translate(label), style: const TextStyle(fontSize: 13)),
-        ]),
-      ),
+  Widget _buildRemoteIdAutocomplete(BuildContext context) {
+    final theme = Theme.of(context);
+    final textColor = theme.textTheme.titleLarge?.color;
+    return RawAutocomplete<Peer>(
+      optionsBuilder: (TextEditingValue textEditingValue) {
+        if (textEditingValue.text == '') {
+          _autocompleteOpts = const Iterable<Peer>.empty();
+        } else if (_allPeersLoader.peers.isEmpty &&
+            !_allPeersLoader.isPeersLoaded) {
+          Peer emptyPeer = Peer(
+            id: '',
+            username: '',
+            hostname: '',
+            alias: '',
+            platform: '',
+            tags: [],
+            hash: '',
+            password: '',
+            forceAlwaysRelay: false,
+            rdpPort: '',
+            rdpUsername: '',
+            loginName: '',
+            device_group_name: '',
+            note: '',
+          );
+          _autocompleteOpts = [emptyPeer];
+        } else {
+          String textWithoutSpaces = textEditingValue.text.replaceAll(" ", "");
+          if (int.tryParse(textWithoutSpaces) != null) {
+            textEditingValue = TextEditingValue(
+              text: textWithoutSpaces,
+              selection: textEditingValue.selection,
+            );
+          }
+          String textToFind = textEditingValue.text.toLowerCase();
+          _autocompleteOpts = _allPeersLoader.peers
+              .where((peer) =>
+                  peer.id.toLowerCase().contains(textToFind) ||
+                  peer.username.toLowerCase().contains(textToFind) ||
+                  peer.hostname.toLowerCase().contains(textToFind) ||
+                  peer.alias.toLowerCase().contains(textToFind))
+              .toList();
+          _allPeersLoader.queryOnlines(_autocompleteOpts);
+        }
+        return _autocompleteOpts;
+      },
+      focusNode: _idFocusNode,
+      textEditingController: _idEditingController,
+      fieldViewBuilder: (
+        BuildContext context,
+        TextEditingController fieldTextEditingController,
+        FocusNode fieldFocusNode,
+        VoidCallback onFieldSubmitted,
+      ) {
+        updateTextAndPreserveSelection(
+            fieldTextEditingController, _idController.text);
+        return Obx(() => TextField(
+              autocorrect: false,
+              enableSuggestions: false,
+              keyboardType: TextInputType.visiblePassword,
+              focusNode: fieldFocusNode,
+              style: const TextStyle(
+                fontFamily: 'WorkSans',
+                fontSize: 16,
+                height: 1.4,
+              ),
+              maxLines: 1,
+              cursorColor: textColor,
+              decoration: InputDecoration(
+                filled: true,
+                fillColor: theme.colorScheme.background,
+                isDense: true,
+                counterText: '',
+                hintText: _idInputFocused.value
+                    ? null
+                    : translate('Enter Remote ID'),
+                hintStyle: TextStyle(color: textColor?.withOpacity(0.4)),
+                contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 14, vertical: 13),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: BorderSide(
+                      color: theme.dividerColor.withOpacity(0.25)),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: BorderSide(
+                      color: theme.dividerColor.withOpacity(0.25)),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(10),
+                  borderSide: const BorderSide(color: MyTheme.accent, width: 1.4),
+                ),
+              ),
+              controller: fieldTextEditingController,
+              inputFormatters: [IDTextInputFormatter()],
+              onChanged: (v) {
+                _idController.id = v;
+              },
+              onSubmitted: (_) {
+                onConnect();
+              },
+            ).workaroundFreezeLinuxMint());
+      },
+      onSelected: (option) {
+        setState(() {
+          _idController.id = option.id;
+          FocusScope.of(context).unfocus();
+        });
+      },
+      optionsViewBuilder: (BuildContext context,
+          AutocompleteOnSelected<Peer> onSelected, Iterable<Peer> options) {
+        options = _autocompleteOpts;
+        double maxHeight = options.length * 50;
+        if (options.length == 1) {
+          maxHeight = 52;
+        } else if (options.length == 3) {
+          maxHeight = 146;
+        } else if (options.length == 4) {
+          maxHeight = 193;
+        }
+        maxHeight = maxHeight.clamp(0, 200);
+
+        return Align(
+          alignment: Alignment.topLeft,
+          child: Container(
+              decoration: BoxDecoration(
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.3),
+                    blurRadius: 5,
+                    spreadRadius: 1,
+                  ),
+                ],
+              ),
+              child: ClipRRect(
+                  borderRadius: BorderRadius.circular(5),
+                  child: Material(
+                    elevation: 4,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: maxHeight,
+                        maxWidth: 420,
+                      ),
+                      child: _allPeersLoader.peers.isEmpty &&
+                              !_allPeersLoader.isPeersLoaded
+                          ? Container(
+                              height: 80,
+                              child: Center(
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
+                              ))
+                          : Padding(
+                              padding: const EdgeInsets.only(top: 5),
+                              child: ListView(
+                                children: options
+                                    .map((peer) => AutocompletePeerTile(
+                                        onSelect: () => onSelected(peer),
+                                        peer: peer))
+                                    .toList(),
+                              ),
+                            ),
+                    ),
+                  ))),
+        );
+      },
     );
   }
 
-  Widget _buildRemoteIDTextField(BuildContext context) {
-    var w = Container(
-      width: 320 + 20 * 2,
-      padding: const EdgeInsets.fromLTRB(20, 24, 20, 22),
+  Widget _buildMoreButton(BuildContext context) {
+    final textColor = Theme.of(context).textTheme.titleLarge?.color;
+    return Container(
+      height: 44.0,
+      width: 44.0,
       decoration: BoxDecoration(
-          color: Theme.of(context).cardColor,
-          borderRadius: const BorderRadius.all(Radius.circular(16)),
-          border: Border.all(
-              color: Theme.of(context).dividerColor.withOpacity(0.25)),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(0.04),
-              blurRadius: 12,
-              offset: const Offset(0, 4),
-            ),
-          ]),
-      child: Ink(
-        child: Column(
-          children: [
-            getConnectionPageTitle(context, false).marginOnly(bottom: 15),
-            Row(
-              children: [
-                Expanded(
-                    child: RawAutocomplete<Peer>(
-                  optionsBuilder: (TextEditingValue textEditingValue) {
-                    if (textEditingValue.text == '') {
-                      _autocompleteOpts = const Iterable<Peer>.empty();
-                    } else if (_allPeersLoader.peers.isEmpty &&
-                        !_allPeersLoader.isPeersLoaded) {
-                      Peer emptyPeer = Peer(
-                        id: '',
-                        username: '',
-                        hostname: '',
-                        alias: '',
-                        platform: '',
-                        tags: [],
-                        hash: '',
-                        password: '',
-                        forceAlwaysRelay: false,
-                        rdpPort: '',
-                        rdpUsername: '',
-                        loginName: '',
-                        device_group_name: '',
-                        note: '',
-                      );
-                      _autocompleteOpts = [emptyPeer];
-                    } else {
-                      String textWithoutSpaces =
-                          textEditingValue.text.replaceAll(" ", "");
-                      if (int.tryParse(textWithoutSpaces) != null) {
-                        textEditingValue = TextEditingValue(
-                          text: textWithoutSpaces,
-                          selection: textEditingValue.selection,
-                        );
-                      }
-                      String textToFind = textEditingValue.text.toLowerCase();
-                      _autocompleteOpts = _allPeersLoader.peers
-                          .where((peer) =>
-                              peer.id.toLowerCase().contains(textToFind) ||
-                              peer.username
-                                  .toLowerCase()
-                                  .contains(textToFind) ||
-                              peer.hostname
-                                  .toLowerCase()
-                                  .contains(textToFind) ||
-                              peer.alias.toLowerCase().contains(textToFind))
-                          .toList();
-                      _allPeersLoader.queryOnlines(_autocompleteOpts);
-                    }
-                    return _autocompleteOpts;
+        border: Border.all(
+            color: Theme.of(context).dividerColor.withOpacity(0.3)),
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Center(
+        child: StatefulBuilder(
+          builder: (context, setState) {
+            var offset = Offset(0, 0);
+            return Obx(() => InkWell(
+                  child: _menuOpen.value
+                      ? Transform.rotate(
+                          angle: pi,
+                          child: Icon(IconFont.more,
+                              size: 14, color: textColor?.withOpacity(0.7)),
+                        )
+                      : Icon(IconFont.more,
+                          size: 14, color: textColor?.withOpacity(0.7)),
+                  onTapDown: (e) {
+                    offset = e.globalPosition;
                   },
-                  focusNode: _idFocusNode,
-                  textEditingController: _idEditingController,
-                  fieldViewBuilder: (
-                    BuildContext context,
-                    TextEditingController fieldTextEditingController,
-                    FocusNode fieldFocusNode,
-                    VoidCallback onFieldSubmitted,
-                  ) {
-                    updateTextAndPreserveSelection(
-                        fieldTextEditingController, _idController.text);
-                    return Obx(() => TextField(
-                          autocorrect: false,
-                          enableSuggestions: false,
-                          keyboardType: TextInputType.visiblePassword,
-                          focusNode: fieldFocusNode,
-                          style: const TextStyle(
-                            fontFamily: 'WorkSans',
-                            fontSize: 22,
-                            height: 1.4,
+                  onTap: () async {
+                    _menuOpen.value = true;
+                    final x = offset.dx;
+                    final y = offset.dy;
+                    await mod_menu.showMenu(
+                      context: context,
+                      position: RelativeRect.fromLTRB(x, y, x, y),
+                      items: [
+                        (
+                          'Transfer file',
+                          () => onConnect(isFileTransfer: true)
+                        ),
+                        if (!isViewCameraMenuHidden())
+                          (
+                            'View camera',
+                            () => onConnect(isViewCamera: true)
                           ),
-                          maxLines: 1,
-                          cursorColor:
-                              Theme.of(context).textTheme.titleLarge?.color,
-                          decoration: InputDecoration(
-                              filled: false,
-                              counterText: '',
-                              hintText: _idInputFocused.value
-                                  ? null
-                                  : translate('Enter Remote ID'),
-                              contentPadding: const EdgeInsets.symmetric(
-                                  horizontal: 15, vertical: 13)),
-                          controller: fieldTextEditingController,
-                          inputFormatters: [IDTextInputFormatter()],
-                          onChanged: (v) {
-                            _idController.id = v;
-                          },
-                          onSubmitted: (_) {
-                            onConnect();
-                          },
-                        ).workaroundFreezeLinuxMint());
-                  },
-                  onSelected: (option) {
-                    setState(() {
-                      _idController.id = option.id;
-                      FocusScope.of(context).unfocus();
+                        if (!isTerminalMenuHidden())
+                          (
+                            '${translate('Terminal')} (beta)',
+                            () => onConnect(isTerminal: true)
+                          ),
+                        if (isDesktop && !isTcpTunnelingMenuHidden())
+                          (
+                            'TCP tunneling',
+                            () => onConnect(isTcpTunneling: true)
+                          ),
+                      ]
+                          .map<MenuEntryBase<String>>(
+                              (e) => MenuEntryButton<String>(
+                                    childBuilder: (TextStyle? style) => Text(
+                                      translate(e.$1),
+                                      style: style,
+                                    ),
+                                    proc: () => e.$2(),
+                                    padding: EdgeInsets.symmetric(
+                                        horizontal:
+                                            kDesktopMenuPadding.left),
+                                    dismissOnClicked: true,
+                                  ))
+                          .followedBy([
+                            MenuEntryDivider<String>(),
+                            _requestApprovalMenu(context),
+                          ])
+                          .map((e) => e.build(
+                              context,
+                              const MenuConfig(
+                                  commonColor: CustomPopupMenuTheme.commonColor,
+                                  height: CustomPopupMenuTheme.height,
+                                  dividerHeight:
+                                      CustomPopupMenuTheme.dividerHeight)))
+                          .expand((i) => i)
+                          .toList(),
+                      elevation: 8,
+                    ).then((_) {
+                      _menuOpen.value = false;
                     });
                   },
-                  optionsViewBuilder: (BuildContext context,
-                      AutocompleteOnSelected<Peer> onSelected,
-                      Iterable<Peer> options) {
-                    options = _autocompleteOpts;
-                    double maxHeight = options.length * 50;
-                    if (options.length == 1) {
-                      maxHeight = 52;
-                    } else if (options.length == 3) {
-                      maxHeight = 146;
-                    } else if (options.length == 4) {
-                      maxHeight = 193;
-                    }
-                    maxHeight = maxHeight.clamp(0, 200);
-
-                    return Align(
-                      alignment: Alignment.topLeft,
-                      child: Container(
-                          decoration: BoxDecoration(
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withOpacity(0.3),
-                                blurRadius: 5,
-                                spreadRadius: 1,
-                              ),
-                            ],
-                          ),
-                          child: ClipRRect(
-                              borderRadius: BorderRadius.circular(5),
-                              child: Material(
-                                elevation: 4,
-                                child: ConstrainedBox(
-                                  constraints: BoxConstraints(
-                                    maxHeight: maxHeight,
-                                    maxWidth: 319,
-                                  ),
-                                  child: _allPeersLoader.peers.isEmpty &&
-                                          !_allPeersLoader.isPeersLoaded
-                                      ? Container(
-                                          height: 80,
-                                          child: Center(
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 2,
-                                            ),
-                                          ))
-                                      : Padding(
-                                          padding:
-                                              const EdgeInsets.only(top: 5),
-                                          child: ListView(
-                                            children: options
-                                                .map((peer) =>
-                                                    AutocompletePeerTile(
-                                                        onSelect: () =>
-                                                            onSelected(peer),
-                                                        peer: peer))
-                                                .toList(),
-                                          ),
-                                        ),
-                                ),
-                              ))),
-                    );
-                  },
-                )),
-              ],
-            ),
-            const SizedBox(height: 14),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                _quickAction(context, Icons.folder_open_rounded, 'Transfer file',
-                    () => onConnect(isFileTransfer: true)),
-                if (!isViewCameraMenuHidden())
-                  _quickAction(context, Icons.videocam_outlined, 'View camera',
-                      () => onConnect(isViewCamera: true)),
-                if (!isTerminalMenuHidden())
-                  _quickAction(context, Icons.terminal_rounded, 'Terminal',
-                      () => onConnect(isTerminal: true)),
-                if (isDesktop && !isTcpTunnelingMenuHidden())
-                  _quickAction(context, Icons.lan_outlined, 'TCP tunneling',
-                      () => onConnect(isTcpTunneling: true)),
-              ],
-            ),
-            Padding(
-              padding: const EdgeInsets.only(top: 13.0),
-              child: Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-                SizedBox(
-                  height: 36.0,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(horizontal: 24),
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(10)),
-                    ),
-                    onPressed: () {
-                      onConnect();
-                    },
-                    child: Text(translate("Connect")),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  height: 28.0,
-                  width: 28.0,
-                  decoration: BoxDecoration(
-                    border: Border.all(color: Theme.of(context).dividerColor),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Center(
-                    child: StatefulBuilder(
-                      builder: (context, setState) {
-                        var offset = Offset(0, 0);
-                        return Obx(() => InkWell(
-                              child: _menuOpen.value
-                                  ? Transform.rotate(
-                                      angle: pi,
-                                      child: Icon(IconFont.more, size: 14),
-                                    )
-                                  : Icon(IconFont.more, size: 14),
-                              onTapDown: (e) {
-                                offset = e.globalPosition;
-                              },
-                              onTap: () async {
-                                _menuOpen.value = true;
-                                final x = offset.dx;
-                                final y = offset.dy;
-                                await mod_menu
-                                    .showMenu(
-                                  context: context,
-                                  position: RelativeRect.fromLTRB(x, y, x, y),
-                                  items: [
-                                    (
-                                      'Transfer file',
-                                      () => onConnect(isFileTransfer: true)
-                                    ),
-                                    if (!isViewCameraMenuHidden())
-                                      (
-                                        'View camera',
-                                        () => onConnect(isViewCamera: true)
-                                      ),
-                                    if (!isTerminalMenuHidden())
-                                      (
-                                        '${translate('Terminal')} (beta)',
-                                        () => onConnect(isTerminal: true)
-                                      ),
-                                    // `connect` routes this through the
-                                    // desktop path only; the peer card gates
-                                    // it the same way.
-                                    if (isDesktop && !isTcpTunnelingMenuHidden())
-                                      (
-                                        'TCP tunneling',
-                                        () => onConnect(isTcpTunneling: true)
-                                      ),
-                                  ]
-                                      .map<MenuEntryBase<String>>(
-                                          (e) => MenuEntryButton<String>(
-                                            childBuilder: (TextStyle? style) =>
-                                                Text(
-                                              translate(e.$1),
-                                              style: style,
-                                            ),
-                                            proc: () => e.$2(),
-                                            padding: EdgeInsets.symmetric(
-                                                horizontal:
-                                                    kDesktopMenuPadding.left),
-                                            dismissOnClicked: true,
-                                          ))
-                                      .followedBy([
-                                        MenuEntryDivider<String>(),
-                                        _requestApprovalMenu(context),
-                                      ])
-                                      .map((e) => e.build(
-                                          context,
-                                          const MenuConfig(
-                                              commonColor: CustomPopupMenuTheme
-                                                  .commonColor,
-                                              height:
-                                                  CustomPopupMenuTheme.height,
-                                              dividerHeight:
-                                                  CustomPopupMenuTheme
-                                                      .dividerHeight)))
-                                      .expand((i) => i)
-                                      .toList(),
-                                  elevation: 8,
-                                )
-                                    .then((_) {
-                                  _menuOpen.value = false;
-                                });
-                              },
-                            ));
-                      },
-                    ),
-                  ),
-                ),
-              ]),
-            ),
-          ],
+                ));
+          },
         ),
       ),
     );
-    return Container(
-        constraints: const BoxConstraints(maxWidth: 600), child: w);
   }
 }

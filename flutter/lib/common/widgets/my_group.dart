@@ -13,7 +13,9 @@ import '../../common.dart';
 
 class MyGroup extends StatefulWidget {
   final EdgeInsets? menuPadding;
-  const MyGroup({Key? key, this.menuPadding}) : super(key: key);
+  final bool embedded;
+  const MyGroup({Key? key, this.menuPadding, this.embedded = false})
+      : super(key: key);
 
   @override
   State<StatefulWidget> createState() {
@@ -44,16 +46,42 @@ class _MyGroupState extends State<MyGroup> {
         );
       }
       return Column(
+        mainAxisSize: widget.embedded ? MainAxisSize.min : MainAxisSize.max,
+        crossAxisAlignment:
+            widget.embedded ? CrossAxisAlignment.stretch : CrossAxisAlignment.center,
         children: [
           buildErrorBanner(context,
               loading: gFFI.groupModel.groupLoading,
               err: gFFI.groupModel.groupLoadError,
               retry: null,
               close: () => gFFI.groupModel.groupLoadError.value = ''),
-          Expanded(
-              child: Obx(() => stateGlobal.isPortrait.isTrue
-                  ? _buildPortrait()
-                  : _buildLandscape())),
+          if (widget.embedded) ...[
+            Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                    color: Theme.of(context).colorScheme.background),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _buildLeftHeader(),
+                  Container(
+                    width: double.infinity,
+                    child: _buildLeftList(embedded: true),
+                  ),
+                ],
+              ),
+            ),
+            MyGroupPeerView(
+              menuPadding: widget.menuPadding,
+              embedded: true,
+            ),
+          ] else
+            Expanded(
+                child: Obx(() => stateGlobal.isPortrait.isTrue
+                    ? _buildPortrait()
+                    : _buildLandscape())),
         ],
       );
     });
@@ -155,7 +183,7 @@ class _MyGroupState extends State<MyGroup> {
     );
   }
 
-  Widget _buildLeftList() {
+  Widget _buildLeftList({bool embedded = false}) {
     return Obx(() {
       final userItems = gFFI.groupModel.users.where((p0) {
         if (searchAccessibleItemNameText.isNotEmpty) {
@@ -187,6 +215,9 @@ class _MyGroupState extends State<MyGroup> {
               : _buildUserItem(userItems[index - deviceGroupItems.length],
                   displayNameCount));
       var maxHeight = max(MediaQuery.of(context).size.height / 6, 100.0);
+      if (embedded) {
+        return LimitedBox(maxHeight: maxHeight, child: listView(true));
+      }
       return Obx(() => stateGlobal.isPortrait.isFalse
           ? listView(false)
           : LimitedBox(maxHeight: maxHeight, child: listView(true)));

@@ -12,6 +12,7 @@ import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/pages/connection_page.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_tab_page.dart';
+import 'package:flutter_hbb/desktop/widgets/uu_home_widgets.dart';
 import 'package:flutter_hbb/desktop/widgets/update_progress.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/ab_model.dart';
@@ -35,6 +36,14 @@ class DesktopHomePage extends StatefulWidget {
 }
 
 const borderColor = Color(0xFF2F65BA);
+
+const List<List<Object>> _uuNavItems = [
+  [Icons.history_rounded, 'Recent sessions', 0],
+  [Icons.star_rounded, 'Favorites', 1],
+  [Icons.explore_rounded, 'Discovered', 2],
+  [Icons.contact_page_rounded, 'Address book', 3],
+  [Icons.groups_rounded, 'Accessible devices', 4],
+];
 
 class _DesktopHomePageState extends State<DesktopHomePage>
     with AutomaticKeepAliveClientMixin, WidgetsBindingObserver {
@@ -60,15 +69,57 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   Widget build(BuildContext context) {
     super.build(context);
     final isIncomingOnly = bind.isIncomingOnly();
-    return _buildBlock(
+    if (isIncomingOnly) {
+      return _buildBlock(
         child: Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        buildLeftPane(context),
-        if (!isIncomingOnly) const VerticalDivider(width: 1),
-        if (!isIncomingOnly) Expanded(child: buildRightPane(context)),
-      ],
-    ));
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [buildLeftPane(context)],
+        ),
+      );
+    }
+    return _buildBlock(
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.maxWidth;
+          if (width >= 1120) {
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildDesktopSidebar(context),
+                const VerticalDivider(width: 1),
+                Expanded(
+                  child: buildRightPane(context,
+                      showHeader: true, showLocalInfo: false),
+                ),
+              ],
+            );
+          }
+          if (width >= 900) {
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildIconRail(context),
+                const VerticalDivider(width: 1),
+                Expanded(
+                  child: buildRightPane(context,
+                      showHeader: true, showLocalInfo: true),
+                ),
+              ],
+            );
+          }
+          return Column(
+            children: [
+              _buildCompactTopBar(context),
+              Expanded(
+                child: buildRightPane(context,
+                    showHeader: false, showLocalInfo: true),
+              ),
+              _buildCompactBottomNav(context),
+            ],
+          );
+        },
+      ),
+    );
   }
 
   Widget _buildBlock({required Widget child}) {
@@ -260,10 +311,400 @@ class _DesktopHomePageState extends State<DesktopHomePage>
     );
   }
 
-  buildRightPane(BuildContext context) {
+  buildRightPane(BuildContext context,
+      {required bool showHeader, required bool showLocalInfo}) {
     return Container(
       color: Theme.of(context).scaffoldBackgroundColor,
-      child: ConnectionPage(),
+      child: ConnectionPage(
+        showHeader: showHeader,
+        showLocalInfo: showLocalInfo,
+      ),
+    );
+  }
+
+  void _selectTab(int tabIndex) {
+    final model = gFFI.peerTabModel;
+    if (model.currentTab != tabIndex) {
+      model.setCurrentTabCachedPeers([]);
+    }
+    model.setCurrentTab(tabIndex);
+    bind.setLocalFlutterOption(
+        k: kOptionPeerTabIndex, v: tabIndex.toString());
+    if (tabIndex == 3) {
+      gFFI.abModel
+          .pullAb(force: ForcePullAb.listAndCurrent, quiet: false);
+    } else if (tabIndex == 4) {
+      gFFI.groupModel.pull(force: true);
+    }
+  }
+
+  void _openSettings() {
+    if (DesktopSettingPage.tabKeys.isNotEmpty) {
+      DesktopSettingPage.switch2page(DesktopSettingPage.tabKeys[0]);
+    }
+  }
+
+  Widget _brand(BuildContext context, {bool compact = false}) {
+    final textColor = Theme.of(context).textTheme.titleLarge?.color;
+    final tile = Container(
+      width: 32,
+      height: 32,
+      decoration: BoxDecoration(
+        color: MyTheme.accent,
+        borderRadius: BorderRadius.circular(9),
+      ),
+      child: const Icon(Icons.desktop_windows_rounded,
+          color: Colors.white, size: 18),
+    );
+    if (compact) return tile;
+    return Row(
+      children: [
+        tile,
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('RustDesk',
+                  style: TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                      color: textColor)),
+              Text(translate('Remote Desktop'),
+                  style: TextStyle(
+                      fontSize: 11, color: textColor?.withOpacity(0.55))),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildNavList(BuildContext context) {
+    final textColor = Theme.of(context).textTheme.titleLarge?.color;
+    return Consumer<PeerTabModel>(
+      builder: (context, model, child) {
+        return Column(
+          children: _uuNavItems.map((item) {
+            final icon = item[0] as IconData;
+            final label = item[1] as String;
+            final tabIndex = item[2] as int;
+            final selected = model.currentTab == tabIndex;
+            return Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: () => _selectTab(tabIndex),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: selected
+                        ? MyTheme.accent.withOpacity(0.12)
+                        : Colors.transparent,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Row(children: [
+                    Icon(icon,
+                        size: 18,
+                        color: selected
+                            ? MyTheme.accent
+                            : textColor?.withOpacity(0.7)),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(translate(label),
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: selected
+                                  ? FontWeight.w600
+                                  : FontWeight.w400,
+                              color: selected
+                                  ? MyTheme.accent
+                                  : textColor?.withOpacity(0.85))),
+                    ),
+                  ]),
+                ),
+              ),
+            );
+          }).toList(),
+        );
+      },
+    );
+  }
+
+  Widget _settingsTile(BuildContext context) {
+    final textColor = Theme.of(context).textTheme.titleLarge?.color;
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: _openSettings,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+        child: Row(children: [
+          Icon(Icons.settings_outlined,
+              size: 18, color: textColor?.withOpacity(0.7)),
+          const SizedBox(width: 10),
+          Text(translate('Settings'),
+              style: TextStyle(
+                  fontSize: 14, color: textColor?.withOpacity(0.85))),
+        ]),
+      ),
+    );
+  }
+
+  Widget _buildDesktopSidebar(BuildContext context) {
+    final theme = Theme.of(context);
+    final textColor = theme.textTheme.titleLarge?.color;
+    final isOutgoingOnly = bind.isOutgoingOnly();
+    return ChangeNotifierProvider.value(
+      value: gFFI.serverModel,
+      child: Container(
+        width: 260,
+        color: theme.colorScheme.background,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 20, 16, 10),
+              child: _brand(context),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+              child: Text(translate('My Devices'),
+                  style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: textColor?.withOpacity(0.55))),
+            ),
+            Expanded(
+              child: SingleChildScrollView(
+                controller: _leftPaneScrollController,
+                child: Column(
+                  key: _childKey,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    _buildNavList(context),
+                    if (!isOutgoingOnly) buildPresetPasswordWarning(),
+                    if (bind.isCustomClient())
+                      Align(
+                        alignment: Alignment.center,
+                        child: loadPowered(context),
+                      ),
+                    Obx(() => buildHelpCards(stateGlobal.updateUrl.value)),
+                  ],
+                ),
+              ),
+            ),
+            if (!isOutgoingOnly)
+              const Padding(
+                padding: EdgeInsets.fromLTRB(10, 6, 10, 0),
+                child: UuLocalInfoCard(dense: true, showTitle: false),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 4, 10, 10),
+              child: _settingsTile(context),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildIconRail(BuildContext context) {
+    final theme = Theme.of(context);
+    final textColor = theme.textTheme.titleLarge?.color;
+    return ChangeNotifierProvider.value(
+      value: gFFI.serverModel,
+      child: Container(
+        width: 76,
+        color: theme.colorScheme.background,
+        child: Column(
+          children: [
+            const SizedBox(height: 18),
+            _brand(context, compact: true),
+            const SizedBox(height: 14),
+            Expanded(
+              child: SingleChildScrollView(
+                child: Consumer<PeerTabModel>(
+                  builder: (context, model, child) {
+                    return Column(
+                      children: _uuNavItems.map((item) {
+                        final icon = item[0] as IconData;
+                        final label = item[1] as String;
+                        final tabIndex = item[2] as int;
+                        final selected = model.currentTab == tabIndex;
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 5),
+                          child: Tooltip(
+                            message: translate(label),
+                            child: InkWell(
+                              borderRadius: BorderRadius.circular(12),
+                              onTap: () => _selectTab(tabIndex),
+                              child: Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.symmetric(
+                                    vertical: 8, horizontal: 2),
+                                decoration: BoxDecoration(
+                                  color: selected
+                                      ? MyTheme.accent.withOpacity(0.12)
+                                      : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Column(children: [
+                                  Icon(icon,
+                                      size: 20,
+                                      color: selected
+                                          ? MyTheme.accent
+                                          : textColor?.withOpacity(0.7)),
+                                  const SizedBox(height: 4),
+                                  Text(translate(label),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 9,
+                                        fontWeight: selected
+                                            ? FontWeight.w600
+                                            : FontWeight.w400,
+                                        color: selected
+                                            ? MyTheme.accent
+                                            : textColor?.withOpacity(0.8),
+                                      )),
+                                ]),
+                              ),
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    );
+                  },
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 6, 8, 10),
+              child: Tooltip(
+                message: translate('Settings'),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: _openSettings,
+                  child: Container(
+                    width: 44,
+                    height: 44,
+                    alignment: Alignment.center,
+                    child: Icon(Icons.settings_outlined,
+                        size: 20, color: textColor?.withOpacity(0.7)),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCompactTopBar(BuildContext context) {
+    final theme = Theme.of(context);
+    final textColor = theme.textTheme.titleLarge?.color;
+    return Container(
+      height: 56,
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.background,
+        border: Border(
+          bottom: BorderSide(color: theme.dividerColor.withOpacity(0.25)),
+        ),
+      ),
+      child: Row(
+        children: [
+          _brand(context, compact: true),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              translate('Devices'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                  fontSize: 16, fontWeight: FontWeight.w700, color: textColor),
+            ),
+          ),
+          IconButton(
+            tooltip: translate('Settings'),
+            onPressed: _openSettings,
+            icon: Icon(Icons.settings_outlined,
+                color: textColor?.withOpacity(0.7)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _compactNavItem(BuildContext context, IconData icon, String label,
+      bool selected, VoidCallback onTap) {
+    final color = selected
+        ? MyTheme.accent
+        : Theme.of(context).textTheme.titleLarge?.color?.withOpacity(0.7);
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 20, color: color),
+            const SizedBox(height: 3),
+            Text(label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                    color: color)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCompactBottomNav(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.background,
+        border: Border(
+          top: BorderSide(color: theme.dividerColor.withOpacity(0.25)),
+        ),
+      ),
+      child: Consumer<PeerTabModel>(
+        builder: (context, model, child) {
+          final items = <Widget>[];
+          for (final index in model.visibleEnabledOrderedIndexs) {
+            final label = index == 0
+                ? translate('Devices')
+                : translate(model.tabTooltip(index));
+            items.add(Expanded(
+              child: _compactNavItem(
+                  context,
+                  model.tabIcon(index),
+                  label,
+                  model.currentTab == index,
+                  () => _selectTab(index)),
+            ));
+          }
+          items.add(Expanded(
+            child: _compactNavItem(
+                context,
+                Icons.settings_outlined,
+                translate('Settings'),
+                false,
+                _openSettings),
+          ));
+          return Row(children: items);
+        },
+      ),
     );
   }
 

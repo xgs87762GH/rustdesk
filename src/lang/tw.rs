@@ -838,5 +838,12 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("My Devices", "我的裝置"),
         ("Devices", "裝置"),
         ("Connect with an ID or choose a device below", "輸入遠端 ID 或從下方選擇裝置"),
+        ("Quick Connect", "快速連線"),
+        ("Enter a remote ID to start a remote session", "輸入對方遠端 ID，直接開始遠端控制"),
+        ("Local device", "本機資訊"),
+        ("Enter desktop", "進入桌面"),
+        ("Online", "線上"),
+        ("Offline", "離線"),
+        ("Copy", "複製"),
     ].iter().cloned().collect();
 }
