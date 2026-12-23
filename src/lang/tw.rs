@@ -834,5 +834,9 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Enable Unicode input", "啟用 Unicode 輸入"),
         ("unicode-input-tip", "擷取 KeePassXC 自動輸入等工具傳送的 Unicode 文字。需要使用輸入來源 1。"),
         ("Remote terminal access requires an active desktop session", "若要存取遠端終端機，必須有作用中的桌面工作階段"),
+        ("Remote Desktop", "遠端桌面"),
+        ("My Devices", "我的裝置"),
+        ("Devices", "裝置"),
+        ("Connect with an ID or choose a device below", "輸入遠端 ID 或從下方選擇裝置"),
     ].iter().cloned().collect();
 }

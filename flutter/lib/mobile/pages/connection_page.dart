@@ -23,10 +23,10 @@ class ConnectionPage extends StatefulWidget implements PageShape {
   ConnectionPage({Key? key, required this.appBarActions}) : super(key: key);
 
   @override
-  final icon = const Icon(Icons.connected_tv);
+  final icon = const Icon(Icons.devices_rounded);
 
   @override
-  final title = translate("Connection");
+  final title = translate("Devices");
 
   @override
   final List<Widget> appBarActions;
