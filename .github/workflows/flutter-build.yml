@@ -790,11 +790,36 @@ jobs:
           cargo build --locked --features inline,vram,hwcodec --release --bins
           mkdir -p ./Release
           mv ./target/release/rustdesk.exe ./Release/rustdesk.exe
-          curl -LJ -o ./Release/sciter.dll https://github.com/c-smile/sciter-sdk/raw/f33df075d9eb2f8d252cb88f1b2c8096e56197ed/bin.win/x32/sciter.dll
-          echo "285f3e6a051a7c61845cd7e4d2120781b6bdf411239f70a85c65b38a52d38f28  ./Release/sciter.dll" | sha256sum -c -
+          # Third-party binaries are fetched from GitHub raw/releases, which can
+          # intermittently return a small HTML error page with HTTP 200. curl without
+          # --fail then exits 0 and sha256sum -c fails on the error body. Retry both
+          # the transport and the checksum together so a transient CDN hiccup does
+          # not fail the whole tag build.
+          fetch_verified() {
+            local url="$1" dest="$2" expected="$3" attempt
+            for attempt in 1 2 3 4 5; do
+              rm -f "$dest"
+              if curl --fail --location --silent --show-error \
+                    --connect-timeout 30 --max-time 300 -o "$dest" "$url" \
+                 && printf '%s  %s\n' "$expected" "$dest" | sha256sum -c - >/dev/null 2>&1; then
+                echo "verified $dest (attempt $attempt)"
+                return 0
+              fi
+              echo "download/verify failed for $dest (attempt $attempt), retrying..." >&2
+              sleep 3
+            done
+            echo "ERROR: failed to download verified $dest from $url" >&2
+            return 1
+          }
+          fetch_verified \
+            "https://github.com/c-smile/sciter-sdk/raw/f33df075d9eb2f8d252cb88f1b2c8096e56197ed/bin.win/x32/sciter.dll" \
+            "./Release/sciter.dll" \
+            "285f3e6a051a7c61845cd7e4d2120781b6bdf411239f70a85c65b38a52d38f28"
           echo "output_folder=./Release" >> $GITHUB_OUTPUT
-          curl -LJ -o ./usbmmidd_v2.zip https://github.com/rustdesk-org/rdev/releases/download/usbmmidd_v2/usbmmidd_v2.zip
-          echo "629b51e9944762bae73948171c65d09a79595cf4c771a82ebc003fbba5b24f51  usbmmidd_v2.zip" | sha256sum -c -
+          fetch_verified \
+            "https://github.com/rustdesk-org/rdev/releases/download/usbmmidd_v2/usbmmidd_v2.zip" \
+            "./usbmmidd_v2.zip" \
+            "629b51e9944762bae73948171c65d09a79595cf4c771a82ebc003fbba5b24f51"
           pwsh -NoProfile -NonInteractive -Command 'Expand-Archive usbmmidd_v2.zip -DestinationPath .'
           # Do not remove x64 files, because the user may run the 32bit version on a 64bit system.
           # Do not remove ./usbmmidd_v2/deviceinstaller64.exe, as x86 exe cannot install and uninstall drivers when running on x64,
