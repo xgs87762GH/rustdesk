@@ -492,6 +492,12 @@ class InputModel {
     if (evt['scroll_lock'] == 'true') modes |= kRemoteLockScroll;
     remoteLockModes.value = modes;
   }
+
+  /// Clears the mirrored lock state when a session closes, so reconnecting to
+  /// a peer that does not broadcast `lock_state` falls back to local state.
+  void clearRemoteLockState() {
+    remoteLockModes.value = -1;
+  }
   late final RelativeMouseModel _relativeMouse;
   // Callback to cancel external throttle timer when relative mouse mode is disabled.
   VoidCallback? onRelativeMouseModeDisabled;
