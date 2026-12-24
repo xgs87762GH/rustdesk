@@ -2966,16 +2966,21 @@ jobs:
       # failure surfaces later as `exec /bin/sh: exec format error` when the
       # arm/v7 image is started on an arm64 runner. Register binfmt here,
       # outside the action's error handling, for armv7 builds only.
-      - name: Register qemu binfmt for armv7
+      #
+      # Use docker/setup-qemu-action rather than the multiarch/qemu-user-static
+      # image: the latter is amd64-only, so on an arm64 runner `docker run
+      # --privileged` fails before it can register anything (seen on v1.5.5-6).
+      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
+        if: matrix.job.arch == 'armv7'
+        with:
+          platforms: arm
+          cache-image: false
+
+      - name: Verify qemu arm binfmt
         if: matrix.job.arch == 'armv7'
         shell: bash
         run: |
           set -euo pipefail
-          sudo apt-get update -q -y
-          sudo apt-get install -qq -y qemu qemu-user-static
-          docker run --rm --privileged multiarch/qemu-user-static --reset -p yes --credential yes
-          # Fail here, not later as "exec /bin/sh: exec format error", if the
-          # arm handler did not get registered.
           test -f /proc/sys/fs/binfmt_misc/qemu-arm
           cat /proc/sys/fs/binfmt_misc/qemu-arm
 
