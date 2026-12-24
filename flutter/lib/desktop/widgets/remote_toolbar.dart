@@ -8,6 +8,8 @@ import 'package:flutter_hbb/common/widgets/dialog.dart';
 import 'package:flutter_hbb/common/widgets/keyboard_shortcuts/display.dart';
 import 'package:flutter_hbb/common/widgets/toolbar.dart';
 import 'package:flutter_hbb/models/chat_model.dart';
+import 'package:flutter_hbb/models/keymap_model.dart';
+import 'package:flutter_hbb/models/shortcut_model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -1305,6 +1307,9 @@ class _MonitorMenu extends StatelessWidget {
   }
 }
 
+/// Fixed width reserved for shortcut hints so all control-menu rows align.
+const double _kControlMenuHintWidth = 120;
+
 class _ControlMenu extends StatelessWidget {
   final String id;
   final FFI ffi;
@@ -1333,21 +1338,23 @@ class _ControlMenu extends StatelessWidget {
                     : Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
+                          // Label shrinks to fit, the hint gets a fixed column
+                          // so every row's shortcut lines up.
                           Flexible(child: e.child),
-                          Flexible(
-                            child: Padding(
-                              padding: const EdgeInsets.only(left: 16),
-                              child: Text(
-                                hint,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .bodySmall
-                                    ?.copyWith(
-                                      color: Theme.of(context).hintColor,
-                                    ),
-                              ),
+                          const SizedBox(width: 16),
+                          SizedBox(
+                            width: _kControlMenuHintWidth,
+                            child: Text(
+                              hint,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.right,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(
+                                    color: Theme.of(context).hintColor,
+                                  ),
                             ),
                           ),
                         ],
@@ -2528,16 +2535,92 @@ class _KeyboardMenu extends StatelessWidget {
               keyboardMode(),
               localKeyboardType(),
               inputSource(),
+              lockStateIndicators(),
               Divider(),
               viewMode(),
               if ([kPeerPlatformWindows, kPeerPlatformMacOS, kPeerPlatformLinux]
                   .contains(pi.platform))
                 showMyCursor(),
+              sendSystemShortcutsToggle(),
+              syncLocalLockToggle(),
               Divider(),
               ...toolbarToggles(),
               ...mouseSpeed(),
               ...mobileActions(),
             ]);
+  }
+
+  /// Read-only Caps/Num/Scroll indicators mirroring the controlled side's lock
+  /// state. Hidden until the peer reports its state.
+  lockStateIndicators() {
+    final inputModel = ffi.inputModel;
+    return Builder(builder: (context) {
+      return Obx(() {
+        if (!inputModel.hasRemoteLockState) return const Offstage();
+        final offColor = Theme.of(context).textTheme.bodySmall?.color ??
+            Colors.grey;
+        Widget chip(String label, bool on) {
+          final color =
+              on ? _ToolbarTheme.blueColor : offColor.withOpacity(0.55);
+          return Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+            decoration: BoxDecoration(
+              color: on
+                  ? _ToolbarTheme.blueColor.withOpacity(0.12)
+                  : Colors.transparent,
+              border: Border.all(color: color),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 11,
+                color: color,
+                fontWeight: on ? FontWeight.w600 : FontWeight.w400,
+              ),
+            ),
+          );
+        }
+
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(26, 4, 12, 8),
+          child: Row(children: [
+            chip('CAPS', inputModel.remoteCapsLock),
+            const SizedBox(width: 6),
+            chip('NUM', inputModel.remoteNumLock),
+            const SizedBox(width: 6),
+            chip('SCROLL', inputModel.remoteScrollLock),
+          ]),
+        );
+      });
+    });
+  }
+
+  /// Local function shortcuts keep priority; this sends every keystroke,
+  /// including the bound system shortcuts, to the remote.
+  sendSystemShortcutsToggle() {
+    if (!ShortcutModel.isEnabled()) return Offstage();
+    return CkbMenuButton(
+      value: ShortcutModel.isPassThrough(),
+      onChanged: (value) async {
+        if (value == null) return;
+        await ShortcutModel.setPassThrough(value);
+      },
+      ffi: ffi,
+      child: Text(translate('Send system shortcuts to remote')),
+    );
+  }
+
+  syncLocalLockToggle() {
+    return CkbMenuButton(
+      value: KeymapModel.syncLocalLockKeys(),
+      onChanged: (value) async {
+        if (value == null) return;
+        await KeymapModel.setSyncLocalLockKeys(value);
+      },
+      ffi: ffi,
+      child: Text(translate('Also toggle local lock keys')),
+    );
   }
 
   mouseSpeed() {

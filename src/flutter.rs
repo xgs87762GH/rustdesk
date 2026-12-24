@@ -990,6 +990,19 @@ impl InvokeUiSession for FlutterHandler {
         );
     }
 
+    fn on_lock_state(&self, caps_lock: bool, num_lock: bool, scroll_lock: bool) {
+        crate::keyboard::lock_state::set_remote_lock_state(caps_lock, num_lock, scroll_lock);
+        self.push_event(
+            "lock_state",
+            &[
+                ("caps_lock", &caps_lock.to_string()),
+                ("num_lock", &num_lock.to_string()),
+                ("scroll_lock", &scroll_lock.to_string()),
+            ],
+            &[],
+        );
+    }
+
     fn on_connected(&self, _conn_type: ConnType) {}
 
     fn msgbox(&self, msgtype: &str, title: &str, text: &str, link: &str, retry: bool) {

@@ -330,6 +330,10 @@ impl InvokeUiSession for SciterHandler {
         self.call("setCurrentDisplay", &make_args!(_disp_idx));
     }
 
+    fn on_lock_state(&self, caps_lock: bool, num_lock: bool, scroll_lock: bool) {
+        crate::keyboard::lock_state::set_remote_lock_state(caps_lock, num_lock, scroll_lock);
+    }
+
     fn set_multiple_windows_session(&self, sessions: Vec<WindowsSession>) {
         let mut v = Value::array(0);
         let mut sessions = sessions;

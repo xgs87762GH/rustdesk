@@ -161,6 +161,7 @@ pub fn new() -> ServerPtr {
             #[cfg(not(target_os = "linux"))]
             server.add_service(Box::new(input_service::new_window_focus()));
         }
+        server.add_service(Box::new(input_service::new_lock_state()));
     }
     #[cfg(all(target_os = "windows", feature = "flutter"))]
     {

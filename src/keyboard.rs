@@ -80,6 +80,8 @@ lazy_static::lazy_static! {
     };
 }
 
+pub mod keymap;
+pub mod lock_state;
 pub mod shortcuts;
 
 pub mod client {
@@ -709,9 +711,28 @@ fn start_grab_loop() {
                 return (!client::handle_unicode_packet(&event)).then_some(event);
             }
 
-            // fix #2211：CAPS LOCK don't work
-            if key == Key::CapsLock || key == Key::NumLock {
-                return Some(event);
+            // Lock keys (CapsLock/NumLock/ScrollLock) are forwarded to the peer
+            // like any other key: forwarding is what toggles the remote lock
+            // state. While the session is hooked the event is swallowed so the
+            // local OS state stays untouched and the controller mirrors the
+            // peer's state instead; users who want both sides to toggle opt
+            // into `sync_local_lock_keys`. When not hooked the event always
+            // passes through to the local OS.
+            if lock_state::LockKey::from_rdev_key(&key).is_some() {
+                let mode = get_keyboard_mode();
+                // Translate mode types locally generated characters, so lock
+                // keys must keep acting on the local OS there.
+                if !KEYBOARD_HOOKED.load(Ordering::SeqCst)
+                    || !lock_state::is_lock_key_forwarded_mode(&mode)
+                {
+                    return Some(event);
+                }
+                client::process_event(&mode, &event, None);
+                return if keymap::sync_local_lock_keys() {
+                    Some(event)
+                } else {
+                    None
+                };
             }
 
             let _scan_code = event.position_code;
@@ -989,6 +1010,12 @@ fn parse_add_lock_modes_modifiers(
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn add_lock_modes_modifiers(key_event: &mut KeyEvent, is_numpad_key: bool, is_letter_key: bool) {
+    // The mirrored peer state wins over the local OS state: lock keys are
+    // forwarded rather than applied locally, so the local state can differ.
+    if let Some(lock_modes) = lock_state::remote_lock_modes() {
+        parse_add_lock_modes_modifiers(key_event, lock_modes, is_numpad_key, is_letter_key);
+        return;
+    }
     if is_letter_key && get_key_state(enigo::Key::CapsLock) {
         key_event.modifiers.push(ControlKey::CapsLock.into());
     }
@@ -999,7 +1026,8 @@ fn add_lock_modes_modifiers(key_event: &mut KeyEvent, is_numpad_key: bool, is_le
 
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub fn convert_numpad_keys(key: Key) -> Key {
-    if get_key_state(enigo::Key::NumLock) {
+    let num_lock_on = lock_state::remote_num_lock().unwrap_or_else(|| get_key_state(enigo::Key::NumLock));
+    if num_lock_on {
         return key;
     }
     match key {
@@ -1046,6 +1074,20 @@ pub fn event_to_key_events(
 
     update_modifiers_state(event);
 
+    // Lock keys are forwarded to the peer in Map/Legacy modes; mirror the
+    // resulting peer state right away so the next keystroke is tagged
+    // correctly. Translate mode keeps lock keys local, so nothing changes.
+    if keyboard_mode != KeyboardMode::Translate {
+        if let EventType::KeyPress(key) | EventType::KeyRelease(key) = event.event_type {
+            if let Some(lock_key) = lock_state::LockKey::from_rdev_key(&key) {
+                lock_state::on_lock_key_event(
+                    lock_key,
+                    matches!(event.event_type, EventType::KeyPress(_)),
+                );
+            }
+        }
+    }
+
     match event.event_type {
         EventType::KeyPress(key) => {
             TO_RELEASE.lock().unwrap().insert(key, event.clone());
@@ -1075,6 +1117,10 @@ pub fn event_to_key_events(
     };
 
     let is_numpad_key = is_numpad_key(&event);
+    // The peer's reported lock state is authoritative; the caller-provided
+    // mask (Flutter's local state) is only a fallback for peers that do not
+    // report it.
+    let effective_lock_modes = lock_state::remote_lock_modes().or(_lock_modes);
     if keyboard_mode != KeyboardMode::Translate || is_numpad_key {
         // A macOS peer keeps Caps Lock down until a key arrives without the modifier,
         // so a digit would turn it off for input methods like Zhuyin. The Caps Lock key
@@ -1087,7 +1133,7 @@ pub fn event_to_key_events(
                     EventType::KeyPress(Key::CapsLock) | EventType::KeyRelease(Key::CapsLock)
                 ));
         for key_event in &mut key_events {
-            if let Some(lock_modes) = _lock_modes {
+            if let Some(lock_modes) = effective_lock_modes {
                 parse_add_lock_modes_modifiers(key_event, lock_modes, is_numpad_key, is_letter_key);
             } else {
                 #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -1245,9 +1291,9 @@ pub fn legacy_keyboard_mode(event: &Event, mut key_event: KeyEvent) -> Vec<KeyEv
         Key::KpDecimal => Some(ControlKey::Decimal),
         Key::KpMinus => Some(ControlKey::Subtract),
         Key::KpPlus => Some(ControlKey::Add),
-        Key::CapsLock | Key::NumLock | Key::ScrollLock => {
-            return events;
-        }
+        Key::CapsLock => Some(ControlKey::CapsLock),
+        Key::NumLock => Some(ControlKey::NumLock),
+        Key::ScrollLock => Some(ControlKey::Scroll),
         Key::Home => Some(ControlKey::Home),
         Key::End => Some(ControlKey::End),
         Key::Insert => Some(ControlKey::Insert),
@@ -1818,13 +1864,22 @@ mod tests {
     }
 
     // Key-ups keep the shared held-key table untouched while shortcut tests read it.
-    fn map_mode_key_up(peer: &str, key: rdev::Key, lock_modes: i32) -> Vec<base::message_proto::KeyEvent> {
+    fn map_mode_key(
+        peer: &str,
+        key: rdev::Key,
+        down: bool,
+        lock_modes: i32,
+    ) -> Vec<base::message_proto::KeyEvent> {
         let mut event = rdev::Event {
             time: std::time::SystemTime::now(),
             unicode: None,
             platform_code: 0,
             position_code: 0,
-            event_type: rdev::EventType::KeyRelease(key),
+            event_type: if down {
+                rdev::EventType::KeyPress(key)
+            } else {
+                rdev::EventType::KeyRelease(key)
+            },
             usb_hid: 0,
             #[cfg(any(target_os = "windows", target_os = "macos"))]
             extra_data: 0,
@@ -1856,10 +1911,16 @@ mod tests {
         )
     }
 
+    fn map_mode_key_up(peer: &str, key: rdev::Key, lock_modes: i32) -> Vec<base::message_proto::KeyEvent> {
+        map_mode_key(peer, key, false, lock_modes)
+    }
+
     #[test]
     fn macos_peer_gets_caps_lock_with_digit_keys() {
         use base::message_proto::ControlKey;
 
+        let _guard = super::lock_state::TEST_LOCK.lock().unwrap();
+        super::lock_state::clear_remote_lock_state();
         const CAPS_LOCK_ON: i32 = 1 << 1;
         let caps_lock_sent = |peer: &str, key: rdev::Key, lock_modes: i32| {
             let events = map_mode_key_up(peer, key, lock_modes);
@@ -1870,5 +1931,80 @@ mod tests {
         assert!(!caps_lock_sent("macos", rdev::Key::Num1, 0));
         assert!(!caps_lock_sent("windows", rdev::Key::Num1, CAPS_LOCK_ON));
         assert!(!caps_lock_sent("macos", rdev::Key::CapsLock, CAPS_LOCK_ON));
+    }
+
+    #[test]
+    fn remote_lock_state_drives_caps_modifier() {
+        use base::message_proto::ControlKey;
+
+        let _guard = super::lock_state::TEST_LOCK.lock().unwrap();
+        super::lock_state::clear_remote_lock_state();
+        // Peer says CapsLock is on while the caller's local mask says off.
+        super::lock_state::set_remote_lock_state(true, false, false);
+        let events = map_mode_key_up("windows", rdev::Key::KeyA, 0);
+        assert_eq!(events.len(), 1);
+        assert!(events[0].modifiers.contains(&ControlKey::CapsLock.into()));
+        super::lock_state::clear_remote_lock_state();
+    }
+
+    #[test]
+    fn forwarded_caps_lock_toggles_mirrored_state() {
+        use base::message_proto::ControlKey;
+
+        let _guard = super::lock_state::TEST_LOCK.lock().unwrap();
+        super::lock_state::clear_remote_lock_state();
+        super::lock_state::set_remote_lock_state(false, false, false);
+
+        // Pressing CapsLock is forwarded to the peer and mirrored right away.
+        let _ = map_mode_key("windows", rdev::Key::CapsLock, true, 0);
+        assert_eq!(
+            super::lock_state::remote_lock_modes(),
+            Some(super::lock_state::CAPS_LOCK_BIT)
+        );
+        let events = map_mode_key_up("windows", rdev::Key::KeyA, 0);
+        assert!(events[0].modifiers.contains(&ControlKey::CapsLock.into()));
+
+        // Releasing does not toggle again.
+        let _ = map_mode_key_up("windows", rdev::Key::CapsLock, 0);
+        assert_eq!(
+            super::lock_state::remote_lock_modes(),
+            Some(super::lock_state::CAPS_LOCK_BIT)
+        );
+        super::lock_state::clear_remote_lock_state();
+    }
+
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    #[test]
+    fn legacy_mode_forwards_lock_keys() {
+        use base::message_proto::{key_event, ControlKey, KeyEvent};
+
+        let _guard = super::lock_state::TEST_LOCK.lock().unwrap();
+        super::lock_state::clear_remote_lock_state();
+        let legacy = |key: rdev::Key| {
+            let event = rdev::Event {
+                time: std::time::SystemTime::now(),
+                unicode: None,
+                platform_code: 0,
+                position_code: 0,
+                event_type: rdev::EventType::KeyRelease(key),
+                usb_hid: 0,
+                #[cfg(any(target_os = "windows", target_os = "macos"))]
+                extra_data: 0,
+            };
+            super::legacy_keyboard_mode(&event, KeyEvent::new())
+        };
+        for (key, expected) in [
+            (rdev::Key::CapsLock, ControlKey::CapsLock),
+            (rdev::Key::NumLock, ControlKey::NumLock),
+            (rdev::Key::ScrollLock, ControlKey::Scroll),
+        ] {
+            let events = legacy(key);
+            assert_eq!(events.len(), 1, "{key:?}");
+            assert_eq!(
+                events[0].union,
+                Some(key_event::Union::ControlKey(expected.into())),
+                "{key:?}"
+            );
+        }
     }
 }

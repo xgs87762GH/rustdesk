@@ -300,6 +300,7 @@ fn should_disable_numlock(evt: &KeyEvent) -> bool {
 pub const NAME_CURSOR: &'static str = "mouse_cursor";
 pub const NAME_POS: &'static str = "mouse_pos";
 pub const NAME_WINDOW_FOCUS: &'static str = "window_focus";
+pub const NAME_LOCK_STATE: &'static str = "lock_state";
 #[derive(Clone)]
 pub struct MouseCursorService {
     pub sp: ServiceTmpl<MouseCursorSub>,
@@ -343,6 +344,87 @@ pub fn new_window_focus() -> GenericService {
     let svc = EmptyExtraFieldService::new(NAME_WINDOW_FOCUS.to_owned(), false);
     GenericService::repeat::<StateWindowFocus, _, _>(&svc.clone(), 33, run_window_focus);
     svc.sp
+}
+
+#[derive(Default, Clone, Copy, PartialEq, Eq)]
+struct LockStateSnapshot {
+    caps_lock: bool,
+    num_lock: bool,
+    scroll_lock: bool,
+}
+
+#[derive(Default)]
+struct StateLockState {
+    last: Option<LockStateSnapshot>,
+}
+
+impl super::service::Reset for StateLockState {
+    fn reset(&mut self) {
+        *self = Default::default();
+    }
+}
+
+/// Periodically polls the controlled side's lock-key state and broadcasts it
+/// to every controller (`Misc::lock_state`), so controllers can mirror the
+/// remote CapsLock/NumLock/ScrollLock state and tag keys with it.
+pub fn new_lock_state() -> GenericService {
+    let svc = EmptyExtraFieldService::new(NAME_LOCK_STATE.to_owned(), true);
+    GenericService::repeat::<StateLockState, _, _>(&svc.clone(), 200, run_lock_state);
+    svc.sp
+}
+
+#[cfg(windows)]
+fn local_lock_state() -> LockStateSnapshot {
+    use winapi::um::winuser::{GetAsyncKeyState, VK_CAPITAL, VK_NUMLOCK, VK_SCROLL};
+    // GetAsyncKeyState reports the physical key state from any thread, unlike
+    // GetKeyState which is tied to the calling thread's message queue.
+    let toggled = |vk: i32| unsafe { (GetAsyncKeyState(vk) & 0x1) != 0 };
+    LockStateSnapshot {
+        caps_lock: toggled(VK_CAPITAL as i32),
+        num_lock: toggled(VK_NUMLOCK as i32),
+        scroll_lock: toggled(VK_SCROLL as i32),
+    }
+}
+
+#[cfg(not(windows))]
+fn local_lock_state() -> LockStateSnapshot {
+    let mut en = ENIGO.lock().unwrap();
+    LockStateSnapshot {
+        caps_lock: en.get_key_state(enigo::Key::CapsLock),
+        num_lock: en.get_key_state(enigo::Key::NumLock),
+        scroll_lock: en.get_key_state(enigo::Key::Scroll),
+    }
+}
+
+fn run_lock_state(sp: EmptyExtraFieldService, state: &mut StateLockState) -> ResultType<()> {
+    // `LockModesHandler` briefly toggles the local lock keys while injecting a
+    // key; skip polling in that window so transient states are not broadcast.
+    if crate::keyboard::lock_state::is_input_in_progress() {
+        return Ok(());
+    }
+    let current = local_lock_state();
+    let changed = state.last != Some(current);
+    let lock_state = LockState {
+        caps_lock: current.caps_lock,
+        num_lock: current.num_lock,
+        scroll_lock: current.scroll_lock,
+        ..Default::default()
+    };
+    let mut misc = Misc::new();
+    misc.set_lock_state(lock_state);
+    let mut msg_out = Message::new();
+    msg_out.set_misc(misc);
+    let shared = Arc::new(msg_out);
+    if changed {
+        state.last = Some(current);
+        sp.send_shared(shared.clone());
+    }
+    // Newly subscribed controllers get the current state on the next tick.
+    sp.snapshot(|sps| {
+        sps.send_shared(shared.clone());
+        Ok(())
+    })?;
+    Ok(())
 }
 
 #[inline]
@@ -2432,8 +2514,13 @@ fn simulate_win2win_hotkey(code: u32, down: bool) {
 }
 
 #[cfg(not(any(target_os = "windows", target_os = "linux")))]
-fn skip_led_sync_control_key(_key: &ControlKey) -> bool {
-    false
+fn skip_led_sync_control_key(key: &ControlKey) -> bool {
+    // Lock keys toggle the peer state themselves; running the LED-sync handler
+    // around them would toggle twice and cancel the key out.
+    matches!(
+        key,
+        ControlKey::CapsLock | ControlKey::NumLock | ControlKey::Scroll
+    )
 }
 
 // LockModesHandler should not be created when single meta is pressing and releasing.
@@ -2454,6 +2541,10 @@ fn skip_led_sync_control_key(key: &ControlKey) -> bool {
             | ControlKey::RAlt
             | ControlKey::Tab
             | ControlKey::Return
+            // Lock keys toggle the peer state themselves.
+            | ControlKey::CapsLock
+            | ControlKey::NumLock
+            | ControlKey::Scroll
     )
 }
 
@@ -2477,8 +2568,11 @@ fn is_numpad_control_key(key: &ControlKey) -> bool {
 }
 
 #[cfg(not(any(target_os = "windows", target_os = "linux")))]
-fn skip_led_sync_rdev_key(_key: &RdevKey) -> bool {
-    false
+fn skip_led_sync_rdev_key(key: &RdevKey) -> bool {
+    matches!(
+        key,
+        RdevKey::CapsLock | RdevKey::NumLock | RdevKey::ScrollLock
+    )
 }
 
 #[cfg(any(target_os = "windows", target_os = "linux"))]
@@ -2495,6 +2589,10 @@ fn skip_led_sync_rdev_key(key: &RdevKey) -> bool {
             | RdevKey::AltGr
             | RdevKey::Tab
             | RdevKey::Return
+            // Lock keys toggle the peer state themselves.
+            | RdevKey::CapsLock
+            | RdevKey::NumLock
+            | RdevKey::ScrollLock
     )
 }
 
@@ -2508,6 +2606,9 @@ pub fn handle_key_(evt: &KeyEvent) {
     if EXITING.load(Ordering::SeqCst) {
         return;
     }
+    // Hide the transient lock toggles performed by `LockModesHandler` from the
+    // lock-state poller.
+    let _input_in_progress = crate::keyboard::lock_state::InputInProgressGuard::enter();
 
     #[cfg(target_os = "linux")]
     super::uinput::prepare_layout(evt);

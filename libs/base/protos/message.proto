@@ -314,6 +314,16 @@ message KeyEvent {
   KeyboardMode mode = 9;
 }
 
+// Lock-key (CapsLock/NumLock/ScrollLock) LED state of the controlled side.
+// Broadcast by the controlled side whenever its lock state changes so the
+// controller can mirror it (lock-key indicator) and tag letter/numpad keys
+// with the state the controlled side actually has.
+message LockState {
+  bool caps_lock = 1;
+  bool num_lock = 2;
+  bool scroll_lock = 3;
+}
+
 message CursorData {
   // A string in JS: a Windows peer before 1.5.0 sends its cursor handle, sign-extended above
   // 2^53 when its top bit is set, which a JS number cannot hold.
@@ -872,6 +882,8 @@ message Misc {
     // is rebuilt, and held again, the next time it is shown, before any connection names it
     // by id again, so the shape just selected is always there to give.
     uint64 request_cursor_data = 39;
+    // Since 1.5.5: lock-key state of the controlled side.
+    LockState lock_state = 40;
   }
 }
 

@@ -16,6 +16,7 @@ import 'package:flutter_hbb/desktop/pages/desktop_tab_page.dart';
 import 'package:flutter_hbb/desktop/widgets/remote_toolbar.dart';
 import 'package:flutter_hbb/desktop/widgets/uu_sidebar.dart';
 import 'package:flutter_hbb/mobile/widgets/dialog.dart';
+import 'package:flutter_hbb/models/keymap_model.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/printer_model.dart';
 import 'package:flutter_hbb/models/server_model.dart';
@@ -539,19 +540,28 @@ class _GeneralState extends State<_General> {
         if (!isWeb) record(context),
         if (!isWeb) WaylandCard(),
         other(),
-        if (!bind.isIncomingOnly()) keyboardShortcuts(),
+        if (!bind.isIncomingOnly()) keyboardSettings(),
       ],
     ).marginOnly(bottom: _kListViewBottomMargin);
   }
 
-  Widget keyboardShortcuts() {
-    // The bindings JSON (LocalConfig key `keyboard-shortcuts`) holds three
-    // flags + the bindings list: {enabled, pass_through, bindings}. When the
-    // master is off, the pass-through toggle and the Configure entry are
-    // hidden — both are meaningless without an active matcher.
+  /// Keyboard settings card, modelled after UU Remote: local function
+  /// shortcuts first (with a pass-through switch for sending system shortcuts
+  /// to the peer), then the modifier-key mapping presets and the option to
+  /// also toggle the local lock keys.
+  Widget keyboardSettings() {
     return StatefulBuilder(builder: (context, setLocalState) {
       final enabled = ShortcutModel.isEnabled();
-      return _Card(title: 'Keyboard shortcuts', children: [
+      final keymap = KeymapModel.config();
+      final modifierLabels = {
+        'ctrl': translate('Control'),
+        'alt': translate('Alt'),
+        'shift': translate('Shift'),
+        'meta': isMacOS ? translate('Command') : translate('Windows'),
+      };
+      List<String> modifierValues() =>
+          [for (final key in kKeymapModifierKeys) modifierLabels[key] ?? key];
+      return _Card(title: 'Keyboard', children: [
         _OptionCheckBox(
           context,
           'Enable keyboard shortcuts in remote session',
@@ -566,7 +576,7 @@ class _GeneralState extends State<_General> {
         if (enabled) ...[
           _OptionCheckBox(
             context,
-            'Pass-through to remote',
+            'Send system shortcuts to remote',
             kShortcutLocalConfigKey,
             isServer: false,
             optGetter: ShortcutModel.isPassThrough,
@@ -578,6 +588,75 @@ class _GeneralState extends State<_General> {
           ),
           _ShortcutsConfigureRow(),
         ],
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                translate('Modifier key mapping'),
+                style: const TextStyle(
+                    fontSize: 15, fontWeight: FontWeight.w500),
+              ),
+              const SizedBox(height: 8),
+              ComboBox(
+                keys: const [
+                  kKeymapPresetNone,
+                  kKeymapPresetSwapCtrlMeta,
+                  kKeymapPresetCustom,
+                ],
+                values: [
+                  translate('Default'),
+                  translate('Swap Control and Command'),
+                  translate('Custom'),
+                ],
+                initialKey: keymap.preset,
+                onChanged: (preset) async {
+                  await KeymapModel.setPreset(preset);
+                  setLocalState(() {});
+                },
+              ),
+              if (keymap.preset == kKeymapPresetCustom)
+                for (final source in kKeymapModifierKeys)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${translate('Local')} ${modifierLabels[source]}',
+                            style: const TextStyle(fontSize: 15),
+                          ),
+                        ),
+                        SizedBox(
+                          width: 170,
+                          child: ComboBox(
+                            keys: kKeymapModifierKeys,
+                            values: modifierValues(),
+                            initialKey: keymap.custom[source] ?? source,
+                            onChanged: (target) async {
+                              await KeymapModel.setCustomModifier(source, target);
+                              setLocalState(() {});
+                            },
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+            ],
+          ),
+        ),
+        _OptionCheckBox(
+          context,
+          'Also toggle local lock keys',
+          kKeymapLocalConfigKey,
+          isServer: false,
+          optGetter: KeymapModel.syncLocalLockKeys,
+          optSetter: (_, v) async {
+            await KeymapModel.setSyncLocalLockKeys(v);
+            setLocalState(() {});
+          },
+        ),
       ]);
     });
   }

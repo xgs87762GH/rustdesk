@@ -309,6 +309,7 @@ pub fn session_close(session_id: SessionID) {
     if let Some(session) = sessions::remove_session_by_session_id(&session_id) {
         sessions::close_other_connections_on_remote_desktop_window_close(&session);
         crate::keyboard::shortcuts::clear_session_state(&session_id);
+        crate::keyboard::lock_state::clear_remote_lock_state();
         // `release_remote_keys` is not required for mobile platforms in common cases.
         // But we still call it to make the code more stable.
         #[cfg(any(target_os = "android", target_os = "ios"))]
@@ -2404,6 +2405,7 @@ pub fn main_init_input_source() -> SyncReturn<()> {
 
 pub fn main_reload_keyboard_shortcuts() -> SyncReturn<()> {
     crate::keyboard::shortcuts::reload_from_config();
+    crate::keyboard::keymap::reload_from_config();
     SyncReturn(())
 }
 

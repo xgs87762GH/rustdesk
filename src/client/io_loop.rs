@@ -2513,6 +2513,10 @@ impl<T: InvokeUiSession> Remote<T> {
                     Some(misc::Union::FollowCurrentDisplay(d_idx)) => {
                         self.handler.set_current_display(d_idx);
                     }
+                    Some(misc::Union::LockState(ls)) => {
+                        self.handler
+                            .on_lock_state(ls.caps_lock, ls.num_lock, ls.scroll_lock);
+                    }
                     _ => {}
                 },
                 Some(message::Union::TestDelay(t)) => {

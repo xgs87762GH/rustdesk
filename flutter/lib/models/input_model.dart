@@ -14,6 +14,7 @@ import 'package:flutter_hbb/utils/multi_window_manager.dart';
 import 'package:get/get.dart';
 
 import '../../models/model.dart';
+import '../../models/keymap_model.dart';
 import '../../models/platform_model.dart';
 import '../../models/shortcut_model.dart';
 import '../../models/state_model.dart';
@@ -465,6 +466,32 @@ class InputModel {
 
   // Relative mouse mode (for games/3D apps).
   final relativeMouseMode = false.obs;
+
+  // Lock-key state mirrored from the controlled side, pushed by Rust as a
+  // `lock_state` session event. Bit layout matches Rust's lock-mode mask:
+  // bit 1 = CapsLock, bit 2 = NumLock, bit 3 = ScrollLock. -1 means the peer
+  // has not reported its state yet (older peers never do).
+  static const int kRemoteLockCaps = 1 << 1;
+  static const int kRemoteLockNum = 1 << 2;
+  static const int kRemoteLockScroll = 1 << 3;
+  final remoteLockModes = (-1).obs;
+
+  bool get hasRemoteLockState => remoteLockModes.value >= 0;
+  bool get remoteCapsLock =>
+      hasRemoteLockState && (remoteLockModes.value & kRemoteLockCaps) != 0;
+  bool get remoteNumLock =>
+      hasRemoteLockState && (remoteLockModes.value & kRemoteLockNum) != 0;
+  bool get remoteScrollLock =>
+      hasRemoteLockState && (remoteLockModes.value & kRemoteLockScroll) != 0;
+
+  /// Applies a `lock_state` event pushed by the controlled side.
+  void updateRemoteLockState(Map<String, dynamic> evt) {
+    int modes = 0;
+    if (evt['caps_lock'] == 'true') modes |= kRemoteLockCaps;
+    if (evt['num_lock'] == 'true') modes |= kRemoteLockNum;
+    if (evt['scroll_lock'] == 'true') modes |= kRemoteLockScroll;
+    remoteLockModes.value = modes;
+  }
   late final RelativeMouseModel _relativeMouse;
   // Callback to cancel external throttle timer when relative mouse mode is disabled.
   VoidCallback? onRelativeMouseModeDisabled;
@@ -573,6 +600,12 @@ class InputModel {
     const capslock = 1;
     const numlock = 2;
     const scrolllock = 3;
+    // The controlled side's state is authoritative: lock keys are forwarded
+    // to the peer rather than applied locally, so the local OS state may
+    // differ. Fall back to the local/inferred state until the peer reports.
+    if (hasRemoteLockState) {
+      return remoteLockModes.value;
+    }
     int lockModes = 0;
     if (isIOS) {
       lockModes = iosLockModes(
@@ -1057,8 +1090,9 @@ class InputModel {
         ? RawKeyboard.instance.keysPressed
         : HardwareKeyboard.instance.logicalKeysPressed;
     final swapCtrlCmd = peerPlatform == kPeerPlatformWindows &&
-        bind.sessionGetToggleOptionSync(
-            sessionId: sessionId, arg: 'allow_swap_key');
+        (bind.sessionGetToggleOptionSync(
+                sessionId: sessionId, arg: 'allow_swap_key') ||
+            KeymapModel.swapsCtrlAndMeta());
     final neutralizeMenu = _needsShortcutMenuGuard(pressed, swapCtrlCmd);
     if (neutralizeMenu)
       await _sendShortcutMenuControl(true, pressed, swapCtrlCmd);
