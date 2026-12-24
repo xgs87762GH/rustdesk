@@ -2247,8 +2247,9 @@ class _ResolutionsMenu extends StatefulWidget {
 
 const double _kCustomResolutionEditingWidth = 42;
 const _kCustomResolutionValue = 'custom';
-const _kFollowLocalValue = 'auto';
-const _kKeepRemoteValue = 'original';
+const _kFollowLocalValue = ResolutionFitMode.followLocal;
+const _kFollowScreenValue = ResolutionFitMode.followScreen;
+const _kKeepRemoteValue = ResolutionFitMode.keepRemote;
 
 class _ResolutionsMenuState extends State<_ResolutionsMenu> {
   String _groupValue = '';
@@ -2287,9 +2288,15 @@ class _ResolutionsMenuState extends State<_ResolutionsMenu> {
         (isVirtualDisplay || resolutions.isNotEmpty);
     if (!visible) return Offstage();
     _setGroupValue();
+    final autoMode = _groupValue == _kFollowLocalValue ||
+        _groupValue == _kFollowScreenValue;
     return _SubmenuButton(
       ffi: widget.ffi,
       menuChildren: <Widget>[
+        _fitStatusTile(),
+        Divider(),
+        // UU-style adaptive modes: follow local window / follow local screen,
+        // keep remote resolution, or pick a fixed resolution below.
         RdoMenuButton<String>(
           value: _kFollowLocalValue,
           groupValue: _groupValue,
@@ -2299,6 +2306,14 @@ class _ResolutionsMenuState extends State<_ResolutionsMenu> {
           child: Text(translate('Follow local window')),
         ),
         RdoMenuButton<String>(
+          value: _kFollowScreenValue,
+          groupValue: _groupValue,
+          onChanged: _onModeChanged,
+          closeOnActivate: false,
+          ffi: widget.ffi,
+          child: Text(translate('Follow local screen')),
+        ),
+        RdoMenuButton<String>(
           value: _kKeepRemoteValue,
           groupValue: _groupValue,
           onChanged: _onModeChanged,
@@ -2306,11 +2321,120 @@ class _ResolutionsMenuState extends State<_ResolutionsMenu> {
           ffi: widget.ffi,
           child: Text(translate('Keep remote resolution')),
         ),
+        Divider(),
+        if (autoMode)
+          MenuButton(
+            ffi: widget.ffi,
+            onPressed: () => ResolutionAutoFit.find(widget.id)
+                ?.applyAutoFit(force: true),
+            child: Text(translate('Fit now')),
+          ),
+        _fitTriggerMenu(),
         if (isVirtualDisplay || resolutions.length > 1) Divider(),
         if (isVirtualDisplay) _customResolutionMenuButton(context, true),
         ..._supportedResolutionMenuButtons(),
       ],
-      child: Text(translate("Resolution")),
+      child: Text(translate("Window & adaptive")),
+    );
+  }
+
+  /// Shows the current adaptive mode and the last applied resolution so the
+  /// result of auto-fit is visible instead of being a black box.
+  Widget _fitStatusTile() {
+    final adaptor = ResolutionAutoFit.find(widget.id);
+    String modeLabel(String mode) {
+      switch (mode) {
+        case ResolutionFitMode.followLocal:
+          return translate('Follow local window');
+        case ResolutionFitMode.followScreen:
+          return translate('Follow local screen');
+        case ResolutionFitMode.keepRemote:
+          return translate('Keep remote resolution');
+        default:
+          return translate('resolution_custom_tip');
+      }
+    }
+
+    return ValueListenableBuilder<ResolutionFitState>(
+      valueListenable: adaptor?.state ??
+          ValueNotifier(const ResolutionFitState(
+              mode: ResolutionFitMode.followLocal,
+              trigger: ResolutionFitTrigger.realtime)),
+      builder: (context, fit, _) {
+        final applied = fit.appliedLabel;
+        final status = applied == null
+            ? modeLabel(fit.mode)
+            : '${modeLabel(fit.mode)} · $applied';
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          child: Row(
+            children: [
+              Icon(Icons.auto_fix_high,
+                  size: 15, color: Theme.of(context).colorScheme.primary),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  status,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context).colorScheme.primary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  /// When an automatic fit mode is active, control how aggressively the peer
+  /// resolution tracks local window changes.
+  Widget _fitTriggerMenu() {
+    final trigger = resolutionFitTrigger();
+    return _SubmenuButton(
+      ffi: widget.ffi,
+      menuChildren: [
+        RdoMenuButton<String>(
+          value: ResolutionFitTrigger.realtime,
+          groupValue: trigger,
+          onChanged: (v) async {
+            if (v == null) return;
+            await setResolutionFitTrigger(v);
+            ResolutionAutoFit.find(widget.id)?.refreshState();
+          },
+          closeOnActivate: false,
+          ffi: widget.ffi,
+          child: Text(translate('Fit trigger realtime')),
+        ),
+        RdoMenuButton<String>(
+          value: ResolutionFitTrigger.fullscreen,
+          groupValue: trigger,
+          onChanged: (v) async {
+            if (v == null) return;
+            await setResolutionFitTrigger(v);
+            ResolutionAutoFit.find(widget.id)?.refreshState();
+          },
+          closeOnActivate: false,
+          ffi: widget.ffi,
+          child: Text(translate('Fit trigger fullscreen')),
+        ),
+        RdoMenuButton<String>(
+          value: ResolutionFitTrigger.manual,
+          groupValue: trigger,
+          onChanged: (v) async {
+            if (v == null) return;
+            await setResolutionFitTrigger(v);
+            ResolutionAutoFit.find(widget.id)?.refreshState();
+          },
+          closeOnActivate: false,
+          ffi: widget.ffi,
+          child: Text(translate('Fit trigger manual')),
+        ),
+      ],
+      child: Text(translate('Fit trigger')),
     );
   }
 
@@ -2321,6 +2445,10 @@ class _ResolutionsMenuState extends State<_ResolutionsMenu> {
     final mode = resolutionFitMode();
     if (mode == ResolutionFitMode.followLocal) {
       _groupValue = _kFollowLocalValue;
+      return;
+    }
+    if (mode == ResolutionFitMode.followScreen) {
+      _groupValue = _kFollowScreenValue;
       return;
     }
     if (mode == ResolutionFitMode.keepRemote) {
@@ -2339,36 +2467,38 @@ class _ResolutionsMenuState extends State<_ResolutionsMenu> {
 
   Future<void> _onModeChanged(String? value) async {
     if (value == null) return;
-    if (value == _kFollowLocalValue) {
-      await setResolutionFitMode(ResolutionFitMode.followLocal);
+    if (value == _kFollowLocalValue || value == _kFollowScreenValue) {
+      await setResolutionFitMode(value);
+      ResolutionAutoFit.find(widget.id)?.refreshState();
       final adaptor = ResolutionAutoFit.find(widget.id);
       if (adaptor != null) {
         await adaptor.applyAutoFit(force: true);
       } else {
-        final views = WidgetsBinding.instance.platformDispatcher.views;
-        if (views.isNotEmpty) {
-          final size = views.first.physicalSize;
-          if (size.width >= 200 && size.height >= 200) {
-            final temp = ResolutionAutoFit(id: widget.id, ffi: widget.ffi);
-            final r = temp.pickTarget(size);
-            if (r != null) {
-              await bind.sessionChangeResolution(
-                sessionId: ffi.sessionId,
-                display: pi.currentDisplay,
-                width: r.width,
-                height: r.height,
-              );
-            }
+        // Fallback when the session adaptor has not been created yet.
+        final temp = ResolutionAutoFit(id: widget.id, ffi: widget.ffi);
+        final target = value == _kFollowScreenValue
+            ? temp.localScreenPixels()
+            : temp.localCanvasPixels();
+        if (target != null) {
+          final r = temp.pickTarget(target);
+          if (r != null) {
+            await bind.sessionChangeResolution(
+              sessionId: ffi.sessionId,
+              display: pi.currentDisplay,
+              width: r.width,
+              height: r.height,
+            );
           }
         }
       }
       if (mounted) {
-        setState(() => _groupValue = _kFollowLocalValue);
+        setState(() => _groupValue = value);
       }
       return;
     }
     if (value == _kKeepRemoteValue) {
       await setResolutionFitMode(ResolutionFitMode.keepRemote);
+      ResolutionAutoFit.find(widget.id)?.refreshState();
       final display = pi.tryGetDisplayIfNotAllDisplay();
       if (display != null &&
           resolutions.any((e) =>

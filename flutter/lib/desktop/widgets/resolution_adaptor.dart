@@ -5,12 +5,17 @@ import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/models/model.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 
-/// How the remote display resolution relates to the local window.
+/// How the remote display resolution relates to the local window / screen.
 class ResolutionFitMode {
-  /// Follow the local window: automatically pick and apply the remote
-  /// resolution that best matches the local window size (like UU Remote's
-  /// "follow local" / adaptive resolution).
+  /// Match the remote resolution to the size of the local *canvas viewport*
+  /// (the image area, excluding toolbars/borders/DPI), giving 1:1 pixels with
+  /// no letterboxing. UU Remote's "follow local window / adaptive resolution".
   static const followLocal = 'auto';
+
+  /// Match the remote resolution to the local display's native resolution.
+  /// Useful for fullscreen / multi-monitor sessions where the remote desktop
+  /// should look identical to a physical monitor attached to the peer.
+  static const followScreen = 'screen';
 
   /// Keep the remote resolution untouched.
   static const keepRemote = 'original';
@@ -19,11 +24,26 @@ class ResolutionFitMode {
   static const fixed = 'fixed';
 }
 
+/// When the automatic fit is allowed to change the peer's resolution.
+class ResolutionFitTrigger {
+  /// Re-fit whenever the local canvas viewport changes (debounced).
+  static const realtime = 'realtime';
+
+  /// Only re-fit when the local window is fullscreen / maximized. Avoids
+  /// constantly changing the peer's display while resizing a small window.
+  static const fullscreen = 'fullscreen';
+
+  /// Never re-fit automatically; only when the user taps "Fit now".
+  static const manual = 'manual';
+}
+
 const String kOptionResolutionFitMode = 'resolution-fit-mode';
+const String kOptionResolutionFitTrigger = 'resolution-fit-trigger';
 
 String resolutionFitMode() {
   final value = bind.getLocalFlutterOption(k: kOptionResolutionFitMode);
   if (value == ResolutionFitMode.followLocal ||
+      value == ResolutionFitMode.followScreen ||
       value == ResolutionFitMode.keepRemote ||
       value == ResolutionFitMode.fixed) {
     return value;
@@ -35,20 +55,77 @@ Future<void> setResolutionFitMode(String mode) async {
   await bind.setLocalFlutterOption(k: kOptionResolutionFitMode, v: mode);
 }
 
+String resolutionFitTrigger() {
+  final value = bind.getLocalFlutterOption(k: kOptionResolutionFitTrigger);
+  if (value == ResolutionFitTrigger.realtime ||
+      value == ResolutionFitTrigger.fullscreen ||
+      value == ResolutionFitTrigger.manual) {
+    return value;
+  }
+  return ResolutionFitTrigger.realtime;
+}
+
+Future<void> setResolutionFitTrigger(String trigger) async {
+  await bind.setLocalFlutterOption(k: kOptionResolutionFitTrigger, v: trigger);
+}
+
+/// A snapshot of the current adaptive-fit state, exposed to the UI so the
+/// result of auto-fit is visible instead of being a black box.
+class ResolutionFitState {
+  final String mode;
+  final String trigger;
+  final Size? target;
+  final String? appliedLabel;
+  final bool oneToOne;
+
+  const ResolutionFitState({
+    required this.mode,
+    required this.trigger,
+    this.target,
+    this.appliedLabel,
+    this.oneToOne = false,
+  });
+
+  ResolutionFitState copyWith({
+    String? mode,
+    String? trigger,
+    Size? target,
+    String? appliedLabel,
+    bool? oneToOne,
+  }) =>
+      ResolutionFitState(
+        mode: mode ?? this.mode,
+        trigger: trigger ?? this.trigger,
+        target: target ?? this.target,
+        appliedLabel: appliedLabel ?? this.appliedLabel,
+        oneToOne: oneToOne ?? this.oneToOne,
+      );
+}
+
 /// Watches the local window size and keeps the remote display resolution in
-/// sync with it while [ResolutionFitMode.followLocal] is active.
+/// sync with it while an automatic fit mode is active.
 class ResolutionAutoFit with WidgetsBindingObserver {
   final String id;
   final FFI ffi;
 
   static final Map<String, ResolutionAutoFit> _instances = {};
 
+  /// Current state for UI display (HUD / toolbar badge).
+  final ValueNotifier<ResolutionFitState> state = ValueNotifier(
+    const ResolutionFitState(
+      mode: ResolutionFitMode.followLocal,
+      trigger: ResolutionFitTrigger.realtime,
+    ),
+  );
+
   Timer? _debounce;
   bool _started = false;
   bool _applying = false;
   DateTime _lastApply = DateTime.fromMillisecondsSinceEpoch(0);
 
-  ResolutionAutoFit({required this.id, required this.ffi});
+  ResolutionAutoFit({required this.id, required this.ffi}) {
+    refreshState();
+  }
 
   static ResolutionAutoFit? find(String id) => _instances[id];
 
@@ -64,6 +141,7 @@ class ResolutionAutoFit with WidgetsBindingObserver {
     if (_started) return;
     _started = true;
     WidgetsBinding.instance.addObserver(this);
+    refreshState();
   }
 
   void dispose() {
@@ -71,9 +149,18 @@ class ResolutionAutoFit with WidgetsBindingObserver {
     _debounce?.cancel();
     _debounce = null;
     WidgetsBinding.instance.removeObserver(this);
+    state.dispose();
     if (_instances[id] == this) {
       _instances.remove(id);
     }
+  }
+
+  /// Publishes the current persisted mode/trigger to [state] for the UI.
+  void refreshState() {
+    state.value = state.value.copyWith(
+      mode: resolutionFitMode(),
+      trigger: resolutionFitTrigger(),
+    );
   }
 
   @override
@@ -85,6 +172,7 @@ class ResolutionAutoFit with WidgetsBindingObserver {
   /// Called once the session is ready (peer info and first image received).
   void onSessionReady() {
     if (!_started) return;
+    refreshState();
     _schedule(const Duration(milliseconds: 900));
   }
 
@@ -95,7 +183,29 @@ class ResolutionAutoFit with WidgetsBindingObserver {
     });
   }
 
-  Size? _localWindowPixels() {
+  /// Physical pixel size of the *canvas viewport* (the remote image area),
+  /// excluding toolbars, tab bar, window borders and drag-to-resize padding,
+  /// and accounting for the display's device pixel ratio.
+  ///
+  /// This is the key fix for "follow local resolution is inaccurate": using
+  /// `platformDispatcher.views.first.physicalSize` measured the whole window
+  /// including chrome, so the chosen remote resolution was always too large.
+  Size? localCanvasPixels() {
+    try {
+      final canvas = ffi.canvasModel;
+      final logical = canvas.getSize();
+      final dpr = canvas.devicePixelRatio > 0 ? canvas.devicePixelRatio : 1.0;
+      final w = logical.width * dpr;
+      final h = logical.height * dpr;
+      if (w < 200 || h < 200) return null;
+      return Size(w, h);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Physical pixel size of the local display the window lives on.
+  Size? localScreenPixels() {
     try {
       final views = WidgetsBinding.instance.platformDispatcher.views;
       if (views.isEmpty) return null;
@@ -106,6 +216,20 @@ class ResolutionAutoFit with WidgetsBindingObserver {
       return null;
     }
   }
+
+  /// Whether the local window covers (almost) the whole screen, i.e. it is
+  /// fullscreen or maximized. Used by [ResolutionFitTrigger.fullscreen].
+  bool _isWindowExpanded() {
+    final canvas = localCanvasPixels();
+    final screen = localScreenPixels();
+    if (canvas == null || screen == null) return false;
+    return canvas.width >= screen.width * 0.9 &&
+        canvas.height >= screen.height * 0.9;
+  }
+
+  bool _isAutoMode(String mode) =>
+      mode == ResolutionFitMode.followLocal ||
+      mode == ResolutionFitMode.followScreen;
 
   bool _canAutoFit() {
     final pi = ffi.ffiModel.pi;
@@ -121,17 +245,30 @@ class ResolutionAutoFit with WidgetsBindingObserver {
   }
 
   /// Picks the supported remote resolution that best matches [target].
-  Resolution? pickTarget(Size target) {
-    final ffiModel = ffi.ffiModel;
-    final pi = ffiModel.pi;
+  /// Virtual displays accept arbitrary even dimensions; physical displays
+  /// pick the closest entry from [pi.resolutions] weighted by aspect ratio.
+  Resolution? pickTarget(Size target) => chooseBestResolution(
+        target,
+        ffi.ffiModel.pi.resolutions,
+        isVirtualDisplay: ffi.ffiModel.isVirtualDisplayResolution,
+      );
+
+  /// Pure resolution-selection logic, separated from FFI for testability.
+  /// Virtual displays use clamped even dimension matching the canvas exactly;
+  /// physical displays pick the closest supported entry by aspect ratio + size.
+  static Resolution? chooseBestResolution(
+    Size target,
+    List<Resolution> list, {
+    bool isVirtualDisplay = false,
+  }) {
     final w = target.width.round();
     final h = target.height.round();
-    if (ffiModel.isVirtualDisplayResolution) {
+    if (w <= 0 || h <= 0) return null;
+    if (isVirtualDisplay) {
       final vw = w.clamp(640, 7680);
       final vh = h.clamp(480, 4320);
       return Resolution(vw - vw % 2, vh - vh % 2);
     }
-    final list = pi.resolutions;
     if (list.isEmpty) return null;
     final targetRatio = w / h;
     Resolution? best;
@@ -152,13 +289,26 @@ class ResolutionAutoFit with WidgetsBindingObserver {
     return best;
   }
 
-  /// Applies the best matching resolution when the follow-local mode is on.
-  /// [force] is used when the user explicitly picks "follow local window".
+  /// Applies the best matching resolution when an automatic fit mode is on.
+  /// [force] is used when the user explicitly picks a fit mode or taps
+  /// "Fit now", bypassing the trigger and throttle checks.
   Future<void> applyAutoFit({bool force = false}) async {
     if (!_started || _applying) return;
-    if (!force && resolutionFitMode() != ResolutionFitMode.followLocal) return;
+    final mode = resolutionFitMode();
+    if (!force && !_isAutoMode(mode)) return;
+    if (!force) {
+      final trigger = resolutionFitTrigger();
+      if (trigger == ResolutionFitTrigger.manual) return;
+      if (trigger == ResolutionFitTrigger.fullscreen && !_isWindowExpanded()) {
+        return;
+      }
+    }
     if (!_canAutoFit()) return;
-    final target = _localWindowPixels();
+    // "Follow screen" uses the monitor's native resolution; "follow window"
+    // uses the canvas viewport size (excluding chrome / DPI corrected).
+    final target = mode == ResolutionFitMode.followScreen
+        ? localScreenPixels()
+        : localCanvasPixels();
     if (target == null) return;
     final resolution = pickTarget(target);
     if (resolution == null) return;
@@ -170,12 +320,16 @@ class ResolutionAutoFit with WidgetsBindingObserver {
       final curH = (rect.height / scale).round();
       if ((curW - resolution.width).abs() <= 2 &&
           (curH - resolution.height).abs() <= 2) {
+        state.value = state.value.copyWith(
+          target: target,
+          appliedLabel: '${resolution.width}×${resolution.height}',
+          oneToOne: true,
+        );
         return;
       }
     }
     final now = DateTime.now();
-    if (!force &&
-        now.difference(_lastApply).inMilliseconds < 800) {
+    if (!force && now.difference(_lastApply).inMilliseconds < 800) {
       return;
     }
     _applying = true;
@@ -187,8 +341,17 @@ class ResolutionAutoFit with WidgetsBindingObserver {
         width: resolution.width,
         height: resolution.height,
       );
+      state.value = state.value.copyWith(
+        target: target,
+        appliedLabel: '${resolution.width}×${resolution.height}',
+        oneToOne: true,
+      );
     } catch (e) {
       debugPrint('auto fit resolution failed: $e');
+      state.value = state.value.copyWith(
+        oneToOne: false,
+        appliedLabel: null,
+      );
     } finally {
       _applying = false;
     }

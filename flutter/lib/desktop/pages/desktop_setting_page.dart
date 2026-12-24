@@ -1223,7 +1223,8 @@ class _Safety extends StatefulWidget {
 class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
   @override
   bool get wantKeepAlive => true;
-  bool locked = bind.mainIsInstalled();
+  // Security settings are always editable; no install-time unlock gate.
+  bool locked = false;
   final scrollController = ScrollController();
 
   @override
@@ -1233,10 +1234,6 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
         controller: scrollController,
         child: Column(
           children: [
-            _lock(locked, 'Unlock Security Settings', () {
-              locked = false;
-              setState(() => {});
-            }),
             preventMouseKeyBuilder(
               block: locked,
               child: Column(children: [

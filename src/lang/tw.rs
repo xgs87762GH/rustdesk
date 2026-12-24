@@ -855,6 +855,13 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Favorite devices", "收藏裝置"),
         ("This device", "本機"),
         ("Follow local window", "跟隨本端視窗"),
+        ("Follow local screen", "跟隨本端螢幕"),
         ("Keep remote resolution", "保持被控端解析度"),
+        ("Fit trigger", "自適應觸發方式"),
+        ("Fit trigger realtime", "即時跟隨視窗變化"),
+        ("Fit trigger fullscreen", "僅全螢幕 / 最大化時跟隨"),
+        ("Fit trigger manual", "僅手動適應"),
+        ("Fit now", "立即適應"),
+        ("Window & adaptive", "視窗與自適應"),
     ].iter().cloned().collect();
 }
