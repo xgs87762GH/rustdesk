@@ -675,6 +675,22 @@ jobs:
           path: ./SignOutput/rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.msi
           if-no-files-found: error
 
+      # Fork releases do not use the upstream update-metadata / signing chain,
+      # so rename the self-extracted exe to end with `install.exe` before
+      # publishing. The portable wrapper then injects `--install` on double
+      # click, launching the graphical InstallPage (register service, shortcuts,
+      # uninstall entry) instead of running directly from the extracted folder.
+      - name: Make Windows EXE an installer
+        if: env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA != 'true'
+        shell: bash
+        run: |
+          for f in ./SignOutput/rustdesk-*.exe; do
+            [ -e "$f" ] || continue
+            case "$f" in *-install.exe) continue ;; esac
+            mv "$f" "${f%.exe}-install.exe"
+          done
+          ls -la ./SignOutput
+
       - name: Publish Release
         uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
         if: env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA != 'true'
@@ -902,6 +918,19 @@ jobs:
           name: windows-sciter-x86-exe
           path: ./SignOutput/rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}-sciter.exe
           if-no-files-found: error
+
+      # Fork releases: append `install.exe` so the 32-bit Sciter self-extracted
+      # exe also launches the graphical InstallPage on double click.
+      - name: Make Windows Sciter EXE an installer
+        if: env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA != 'true'
+        shell: bash
+        run: |
+          for f in ./SignOutput/rustdesk-*.exe; do
+            [ -e "$f" ] || continue
+            case "$f" in *-install.exe) continue ;; esac
+            mv "$f" "${f%.exe}-install.exe"
+          done
+          ls -la ./SignOutput
 
       - name: Publish Release
         uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
