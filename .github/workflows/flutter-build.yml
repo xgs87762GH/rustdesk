@@ -2961,6 +2961,24 @@ jobs:
           RUST_TOOLCHAIN_VERSION=$(cargo --version | awk '{print $2}')
           echo "RUST_TOOLCHAIN_VERSION=$RUST_TOOLCHAIN_VERSION" >> $GITHUB_ENV
 
+      # run-on-arch-action installs qemu-user-static itself, but that call is
+      # swallowed by `quiet` with `|| true` in the action, so a transient
+      # failure surfaces later as `exec /bin/sh: exec format error` when the
+      # arm/v7 image is started on an arm64 runner. Register binfmt here,
+      # outside the action's error handling, for armv7 builds only.
+      - name: Register qemu binfmt for armv7
+        if: matrix.job.arch == 'armv7'
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -q -y
+          sudo apt-get install -qq -y qemu qemu-user-static
+          docker run --rm --privileged multiarch/qemu-user-static --reset -p yes --credential yes
+          # Fail here, not later as "exec /bin/sh: exec format error", if the
+          # arm handler did not get registered.
+          test -f /proc/sys/fs/binfmt_misc/qemu-arm
+          cat /proc/sys/fs/binfmt_misc/qemu-arm
+
       - uses: rustdesk-org/run-on-arch-action@d3fcfbb632b84cf7f6bc772bfaaa2c2f4f8789a8 # no release tag; commit 2026-05-26
         name: Build rustdesk sciter binary for ${{ matrix.job.arch }}
         id: vcpkg
