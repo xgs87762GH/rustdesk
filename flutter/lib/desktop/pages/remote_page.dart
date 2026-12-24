@@ -465,6 +465,12 @@ class _RemotePageState extends State<RemotePage>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
+    // Dragging the window to a monitor with a different DPI, or changing the
+    // display scale, leaves the cached devicePixelRatio (and therefore the
+    // rendered scale) stale. Recompute it immediately instead of waiting for
+    // the next session round-trip; otherwise the image overflows the canvas
+    // and every pointer move re-centers it, making the screen drift.
+    _ffi.canvasModel.refreshScaleForDprChange();
     if (!isMacOS || _macOSLifecycleState == state) return;
     _macOSLifecycleState = state;
     if (state == AppLifecycleState.resumed) {

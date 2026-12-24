@@ -2470,6 +2470,35 @@ class CanvasModel with ChangeNotifier {
     }
   }
 
+  /// Re-derives the rendered scale after a window / monitor / DPI change.
+  ///
+  /// `_devicePixelRatio` is only refreshed inside `updateViewStyle()`. If the
+  /// window is dragged to a monitor with a different DPI, or the user changes
+  /// display scaling, the cached DPR (and therefore `_scale` for `original`
+  /// and `custom`) stays stale. The rendered image is then larger than the
+  /// viewport, `moveDesktopMouse` starts re-centering the canvas on every
+  /// pointer move, and the picture appears to drift. This is the cheap fix:
+  /// recompute the scale in place without waiting for a network round-trip.
+  void refreshScaleForDprChange() {
+    final dpr = ui.window.devicePixelRatio;
+    if (dpr == _devicePixelRatio) return;
+    _devicePixelRatio = dpr;
+    final style = _lastViewStyle.style;
+    if (kIgnoreDpi) {
+      if (style == kRemoteViewStyleOriginal) {
+        _scale = 1.0 / dpr;
+      } else if (style == kRemoteViewStyleCustom && _scale != 0) {
+        _scale /= dpr;
+      }
+    }
+    _resetCanvasOffset(getDisplayWidth(), getDisplayHeight());
+    final overflow = _x < 0 || y < 0;
+    if (_imageOverflow.value != overflow) {
+      _imageOverflow.value = overflow;
+    }
+    notifyListeners();
+  }
+
   tryUpdateScrollStyle(Duration duration, String? style) async {
     if (_scrollStyle == ScrollStyle.scrollauto) return;
     style ??= await bind.sessionGetViewStyle(sessionId: sessionId);

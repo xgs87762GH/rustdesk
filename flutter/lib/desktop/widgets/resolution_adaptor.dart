@@ -7,14 +7,15 @@ import 'package:flutter_hbb/models/platform_model.dart';
 
 /// How the remote display resolution relates to the local window / screen.
 class ResolutionFitMode {
-  /// Match the remote resolution to the size of the local *canvas viewport*
-  /// (the image area, excluding toolbars/borders/DPI), giving 1:1 pixels with
-  /// no letterboxing. UU Remote's "follow local window / adaptive resolution".
+  /// Fit the remote image to the local *canvas viewport* (the image area,
+  /// excluding toolbars/borders/DPI). UU Remote's "follow local window":
+  /// the window adapts to the remote resolution, NOT the other way round, so
+  /// this mode never touches the controlled machine's display settings and
+  /// therefore can never leave the mouse coordinates out of sync.
   static const followLocal = 'auto';
 
-  /// Match the remote resolution to the local display's native resolution.
-  /// Useful for fullscreen / multi-monitor sessions where the remote desktop
-  /// should look identical to a physical monitor attached to the peer.
+  /// Match the remote display resolution to the local monitor's native
+  /// resolution. This is a real remote display change.
   static const followScreen = 'screen';
 
   /// Keep the remote resolution untouched.
@@ -166,6 +167,11 @@ class ResolutionAutoFit with WidgetsBindingObserver {
   @override
   void didChangeMetrics() {
     if (!_started) return;
+    // A window move across monitors or a DPI change does not go through
+    // updateViewStyle(); refresh the cached DPR here so the rendered image
+    // keeps matching the canvas (otherwise it overflows and the canvas drifts
+    // whenever the mouse moves).
+    ffi.canvasModel.refreshScaleForDprChange();
     _schedule(const Duration(milliseconds: 650));
   }
 
@@ -227,8 +233,13 @@ class ResolutionAutoFit with WidgetsBindingObserver {
         canvas.height >= screen.height * 0.9;
   }
 
-  bool _isAutoMode(String mode) =>
-      mode == ResolutionFitMode.followLocal ||
+  /// Whether the mode changes the controlled machine's display resolution.
+  ///
+  /// `followLocal` only fits the local canvas and must never call
+  /// `sessionChangeResolution`; doing so used to leave the negotiated remote
+  /// resolution out of step with what the canvas expected, which made the
+  /// image drift whenever the mouse moved.
+  bool _changesRemoteResolution(String mode) =>
       mode == ResolutionFitMode.followScreen;
 
   bool _canAutoFit() {
@@ -290,12 +301,26 @@ class ResolutionAutoFit with WidgetsBindingObserver {
   }
 
   /// Applies the best matching resolution when an automatic fit mode is on.
+  ///
+  /// `followLocal` is a *local view* mode and never touches the controlled
+  /// machine; it only records the canvas target for the HUD. Only
+  /// `followScreen` (and explicit `Fit now` while in that mode) issues a real
+  /// `sessionChangeResolution`.
   /// [force] is used when the user explicitly picks a fit mode or taps
   /// "Fit now", bypassing the trigger and throttle checks.
   Future<void> applyAutoFit({bool force = false}) async {
     if (!_started || _applying) return;
     final mode = resolutionFitMode();
-    if (!force && !_isAutoMode(mode)) return;
+    // Local fit never changes the remote resolution.
+    if (!_changesRemoteResolution(mode)) {
+      final target = localCanvasPixels();
+      state.value = state.value.copyWith(
+        target: target,
+        appliedLabel: target == null ? null : _resolveLocalLabel(target),
+        oneToOne: true,
+      );
+      return;
+    }
     if (!force) {
       final trigger = resolutionFitTrigger();
       if (trigger == ResolutionFitTrigger.manual) return;
@@ -304,11 +329,8 @@ class ResolutionAutoFit with WidgetsBindingObserver {
       }
     }
     if (!_canAutoFit()) return;
-    // "Follow screen" uses the monitor's native resolution; "follow window"
-    // uses the canvas viewport size (excluding chrome / DPI corrected).
-    final target = mode == ResolutionFitMode.followScreen
-        ? localScreenPixels()
-        : localCanvasPixels();
+    // "Follow screen" uses the local monitor's native resolution.
+    final target = localScreenPixels();
     if (target == null) return;
     final resolution = pickTarget(target);
     if (resolution == null) return;
@@ -355,5 +377,14 @@ class ResolutionAutoFit with WidgetsBindingObserver {
     } finally {
       _applying = false;
     }
+  }
+
+  /// Best-effort label for the local fit mode: the canvas target size, so the
+  /// menu can show what the image is being fitted to.
+  String? _resolveLocalLabel(Size target) {
+    final w = target.width.round();
+    final h = target.height.round();
+    if (w <= 0 || h <= 0) return null;
+    return '$w×$h';
   }
 }

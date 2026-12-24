@@ -863,5 +863,9 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Fit trigger manual", "仅手动适应"),
         ("Fit now", "立即适应"),
         ("Window & adaptive", "窗口与自适应"),
+        ("Control Center", "控制中心"),
+        ("Exit fullscreen", "退出全屏"),
+        ("Resolution", "分辨率"),
+        ("Fit to local window", "适配到本地窗口"),
     ].iter().cloned().collect();
 }

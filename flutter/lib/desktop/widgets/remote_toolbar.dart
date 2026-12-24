@@ -26,6 +26,7 @@ import '../../common/shared_state.dart';
 import './popup_menu.dart';
 import './kb_layout_type_chooser.dart';
 import './resolution_adaptor.dart';
+import './control_center.dart';
 import 'package:flutter_hbb/utils/scale.dart';
 import 'package:flutter_hbb/common/widgets/custom_scale_base.dart';
 
@@ -839,6 +840,18 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
 
     toolbarItems
         .add(_ControlMenu(id: widget.id, ffi: widget.ffi, state: widget.state));
+    toolbarItems.add(_ControlCenterMenu(
+      id: widget.id,
+      ffi: widget.ffi,
+      state: widget.state,
+      setFullscreen: _setFullscreen,
+      onDisconnect: () async {
+        if (await showConnEndAuditDialogCloseCanceled(ffi: widget.ffi)) {
+          return;
+        }
+        closeConnection(id: widget.id);
+      },
+    ));
     if (bind.mainGetBuildinOption(key: kOptionHideToolbarDisplaySettings) !=
         'Y') {
       toolbarItems.add(_DisplayMenu(
@@ -1309,6 +1322,129 @@ class _MonitorMenu extends StatelessWidget {
 
 /// Fixed width reserved for shortcut hints so all control-menu rows align.
 const double _kControlMenuHintWidth = 120;
+
+/// UU-style 控制中心: a flat, predictable list of session actions opened from a
+/// single toolbar button. The adaptive resolution settings live inside it
+/// under "Window & adaptive", which is the entry users look for.
+class _ControlCenterMenu extends StatelessWidget {
+  final String id;
+  final FFI ffi;
+  final ToolbarState state;
+  final Function(bool) setFullscreen;
+  final VoidCallback? onDisconnect;
+
+  const _ControlCenterMenu({
+    Key? key,
+    required this.id,
+    required this.ffi,
+    required this.state,
+    required this.setFullscreen,
+    this.onDisconnect,
+  }) : super(key: key);
+
+  ScreenAdjustor get _screenAdjustor => ScreenAdjustor(
+        id: id,
+        ffi: ffi,
+        cbExitFullscreen: () => setFullscreen(false),
+      );
+
+  ControlCenterSpec _spec() {
+    final pi = ffi.ffiModel.pi;
+    return ControlCenterSpec(
+      hasMultipleDisplays: pi.displaysCount.value > 1,
+      hasVirtualDisplay: showVirtualDisplayMenu(ffi),
+      isDefaultConnection: ffi.connType == ConnType.defaultConn,
+      isFullscreen: stateGlobal.fullscreen.isTrue,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final entries = _spec().entries();
+    return _IconSubmenuButton(
+      tooltip: 'Control Center',
+      svg: "assets/display.svg",
+      color: _ToolbarTheme.blueColor,
+      hoverColor: _ToolbarTheme.hoverBlueColor,
+      ffi: ffi,
+      menuChildrenGetter: (_) => entries.map((e) {
+        final child = Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(e.icon, size: 16, color: e.danger ? Colors.red : null),
+            const SizedBox(width: 8),
+            Flexible(child: Text(e.label)),
+          ],
+        );
+        if (e.hasSubmenu) {
+          final subChildren = _submenuFor(e);
+          if (subChildren == null) {
+            return MenuButton(
+              child: child,
+              onPressed: () {},
+              ffi: ffi,
+            );
+          }
+          return _SubmenuButton(
+            ffi: ffi,
+            child: child,
+            menuChildren: subChildren,
+          );
+        }
+        return MenuButton(
+          child: child,
+          onPressed: () => _onEntry(e),
+          ffi: ffi,
+        );
+      }).toList(),
+    );
+  }
+
+  List<Widget>? _submenuFor(ControlCenterEntry entry) {
+    switch (entry.id) {
+      case 'window_adaptive':
+        final resolutions = _ResolutionsMenu(
+          id: id,
+          ffi: ffi,
+          screenAdjustor: _screenAdjustor,
+        );
+        // _ResolutionsMenu renders Offstage when the session lacks keyboard
+        // permission or a resolution list. In the control center that would
+        // look like an empty submenu, so fall back to an explanatory row.
+        final visible = ffi.ffiModel.keyboard &&
+            ffi.ffiModel.pi.currentDisplay != kAllDisplayValue &&
+            (ffi.ffiModel.isVirtualDisplayResolution ||
+                ffi.ffiModel.pi.resolutions.isNotEmpty);
+        if (!visible) {
+          return [
+            MenuButton(
+              ffi: ffi,
+              onPressed: () {},
+              child: Text(translate('Keep remote resolution')),
+            ),
+          ];
+        }
+        return [resolutions];
+      case 'virtual_display':
+        return getVirtualDisplayMenuChildren(ffi, id, null);
+      default:
+        return null;
+    }
+  }
+
+  void _onEntry(ControlCenterEntry entry) {
+    switch (entry.id) {
+      case 'fullscreen':
+        setFullscreen(!stateGlobal.fullscreen.isTrue);
+        break;
+      case 'close':
+        onDisconnect?.call();
+        break;
+      default:
+        break;
+    }
+  }
+}
 
 class _ControlMenu extends StatelessWidget {
   final String id;
@@ -2327,7 +2463,9 @@ class _ResolutionsMenuState extends State<_ResolutionsMenu> {
             ffi: widget.ffi,
             onPressed: () => ResolutionAutoFit.find(widget.id)
                 ?.applyAutoFit(force: true),
-            child: Text(translate('Fit now')),
+            child: Text(translate(_groupValue == _kFollowLocalValue
+                ? 'Fit to local window'
+                : 'Fit now')),
           ),
         _fitTriggerMenu(),
         if (isVirtualDisplay || resolutions.length > 1) Divider(),
@@ -2467,8 +2605,20 @@ class _ResolutionsMenuState extends State<_ResolutionsMenu> {
 
   Future<void> _onModeChanged(String? value) async {
     if (value == null) return;
-    if (value == _kFollowLocalValue || value == _kFollowScreenValue) {
-      await setResolutionFitMode(value);
+    if (value == _kFollowLocalValue) {
+      // "Follow local window" only fits the local canvas. It must not resize
+      // the controlled display: doing so left the negotiated remote resolution
+      // out of step with the canvas and the image drifted on every mouse move.
+      await setResolutionFitMode(ResolutionFitMode.followLocal);
+      ResolutionAutoFit.find(widget.id)?.refreshState();
+      await ResolutionAutoFit.find(widget.id)?.applyAutoFit(force: true);
+      if (mounted) {
+        setState(() => _groupValue = value);
+      }
+      return;
+    }
+    if (value == _kFollowScreenValue) {
+      await setResolutionFitMode(ResolutionFitMode.followScreen);
       ResolutionAutoFit.find(widget.id)?.refreshState();
       final adaptor = ResolutionAutoFit.find(widget.id);
       if (adaptor != null) {
@@ -2476,9 +2626,7 @@ class _ResolutionsMenuState extends State<_ResolutionsMenu> {
       } else {
         // Fallback when the session adaptor has not been created yet.
         final temp = ResolutionAutoFit(id: widget.id, ffi: widget.ffi);
-        final target = value == _kFollowScreenValue
-            ? temp.localScreenPixels()
-            : temp.localCanvasPixels();
+        final target = temp.localScreenPixels();
         if (target != null) {
           final r = temp.pickTarget(target);
           if (r != null) {
