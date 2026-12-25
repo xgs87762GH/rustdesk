@@ -752,7 +752,12 @@ class _RemotePageState extends State<RemotePage>
                   },
                   inputModel: _ffi.inputModel,
                   child: getBodyForDesktop(context))),
-          Stack(
+          // Positioned.fill keeps this overlay layer full-size even when all
+          // of its non-positioned children are Offstage (after the first
+          // image arrives); otherwise the Stack collapses to 0x0 and the
+          // fullscreen floating button is positioned off-screen.
+          Positioned.fill(
+            child: Stack(
             children: [
               _ffi.ffiModel.pi.isSet.isTrue &&
                       _ffi.ffiModel.waitForFirstImage.isTrue
@@ -796,6 +801,7 @@ class _RemotePageState extends State<RemotePage>
                 );
               }),
             ],
+            ),
           ),
         ],
       );
