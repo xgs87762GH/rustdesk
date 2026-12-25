@@ -941,5 +941,15 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Switch screen", "切换屏幕"),
         ("Window and adaptive", "窗口与自适应"),
         ("Exit remote", "退出远控"),
+        ("New Session Defaults", "新会话默认选项"),
+        ("These defaults apply to new sessions only; change the current session in the Control Center", "这些默认值只对之后新建的会话生效；当前会话请在控制中心里调整"),
+        ("Multi-display", "多显示器"),
+        ("Not supported by the controlled PC", "被控端不支持"),
+        ("Requires controlled PC version 1.2.4 or later", "需要被控端版本 1.2.4 及以上"),
+        ("The controlled PC has only one display", "被控端只有一台显示器"),
+        ("Switch to a single display first", "请先切换到单台显示器"),
+        ("Not available in multi-window sessions", "多窗口会话下不可用"),
+        ("The controlling PC has only one display", "本端只有一台显示器"),
+        ("Enabling switches the codec to AV1/VP9", "开启后将切换到 AV1/VP9 编码"),
     ].iter().cloned().collect();
 }

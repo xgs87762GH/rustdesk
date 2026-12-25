@@ -2356,6 +2356,7 @@ class _ControlCenterPanelState extends State<_ControlCenterPanel> {
               _DisplaySection.view,
               _DisplaySection.cursor,
               _DisplaySection.displayToggles,
+              _DisplaySection.multiDisplay,
             },
           ),
         ];
@@ -3546,12 +3547,14 @@ class _DisplaySection {
   static const clipboard = 'clipboard';
   static const session = 'session';
   static const privacy = 'privacy';
+  static const multiDisplay = 'multi_display';
 
   static const all = <String>{
     view,
     codec,
     cursor,
     displayToggles,
+    multiDisplay,
     audio,
     clipboard,
     session,
@@ -3582,6 +3585,7 @@ class _DisplayMenu extends StatefulWidget {
 class _DisplayMenuState extends State<_DisplayMenu> {
   final RxInt _customPercent = 100.obs;
   Future<List<TToggleMenu>>? _togglesFuture;
+  Future<List<Rect>>? _localScreenRectsFuture;
   late final ScreenAdjustor _screenAdjustor = ScreenAdjustor(
     id: widget.id,
     ffi: widget.ffi,
@@ -3630,12 +3634,13 @@ class _DisplayMenuState extends State<_DisplayMenu> {
       sections.add(cursorToggles());
     }
     if (has(_DisplaySection.displayToggles)) {
-      sections.add(_toggleSection((e) {
-        final actionId = e.actionId;
-        return actionId == null ||
-            actionId == kShortcutActionToggleQualityMonitor ||
-            actionId == kShortcutActionToggleTrueColor;
-      }));
+      sections.add(_toggleSection((e) =>
+          e.actionId == kShortcutActionToggleQualityMonitor ||
+          e.actionId == kShortcutActionToggleTrueColor));
+    }
+    if (has(_DisplaySection.multiDisplay) &&
+        ffi.connType == ConnType.defaultConn) {
+      sections.add(_multiDisplaySection());
     }
     if (has(_DisplaySection.audio)) {
       sections.add(
@@ -3882,7 +3887,13 @@ class _DisplayMenuState extends State<_DisplayMenu> {
     return futureBuilder(
         future: toolbarCursor(context, id, ffi),
         hasData: (data) {
-          final v = data as List<TToggleMenu>;
+          // The multi-display follow options live in the "Multi-display"
+          // section (显示选项) instead of being repeated here.
+          final v = (data as List<TToggleMenu>)
+              .where((e) =>
+                  e.actionId != kShortcutActionToggleFollowRemoteCursor &&
+                  e.actionId != kShortcutActionToggleFollowRemoteWindow)
+              .toList();
           if (v.isEmpty) return Offstage();
           return Column(
               mainAxisSize: MainAxisSize.min,
@@ -3895,6 +3906,153 @@ class _DisplayMenuState extends State<_DisplayMenu> {
                       ffi: ffi))
                   .toList());
         });
+  }
+
+  /// Multi-display options gathered in one place, matching the old "More
+  /// display settings" behaviour but keeping unavailable rows visible,
+  /// disabled, with the reason spelled out instead of silently hiding them.
+  Widget _multiDisplaySection() {
+    final theme = Theme.of(context);
+    final sessionId = ffi.sessionId;
+    final caption = Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 2),
+      child: Text(
+        translate('Multi-display'),
+        style: theme.textTheme.bodySmall?.copyWith(
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          color: theme.hintColor,
+        ),
+      ),
+    );
+
+    String? followReason() {
+      if (pi.platform == kPeerPlatformAndroid || pi.isWayland) {
+        return translate('Not supported by the controlled PC');
+      }
+      if (versionCmp(pi.version, '1.2.4') < 0) {
+        return translate('Requires controlled PC version 1.2.4 or later');
+      }
+      if (pi.displays.length <= 1) {
+        return translate('The controlled PC has only one display');
+      }
+      if (pi.currentDisplay == kAllDisplayValue) {
+        return translate('Switch to a single display first');
+      }
+      if (bind.sessionIsMultiUiSession(sessionId: sessionId)) {
+        return translate('Not available in multi-window sessions');
+      }
+      return null;
+    }
+
+    Widget optionRow({
+      required String title,
+      required bool value,
+      required ValueChanged<bool?>? onChanged,
+      String? reason,
+    }) {
+      final titleText = Text(
+        translate(title),
+        style: onChanged == null ? TextStyle(color: theme.disabledColor) : null,
+      );
+      final child = reason == null
+          ? titleText
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                titleText,
+                const SizedBox(height: 2),
+                Text(
+                  reason,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontSize: 11,
+                    color: theme.hintColor,
+                  ),
+                ),
+              ],
+            );
+      return CkbMenuButton(
+        value: value,
+        onChanged: onChanged,
+        child: child,
+        ffi: ffi,
+      );
+    }
+
+    final followBlocked = followReason();
+    final followCursorValue = bind.sessionGetToggleOptionSync(
+        sessionId: sessionId, arg: 'follow-remote-cursor');
+    final followWindowValue = bind.sessionGetToggleOptionSync(
+        sessionId: sessionId, arg: 'follow-remote-window');
+    final rows = <Widget>[
+      optionRow(
+        title: 'Follow remote cursor',
+        value: followCursorValue,
+        reason: followBlocked,
+        onChanged: followBlocked != null
+            ? null
+            : (value) async {
+                if (value == null) return;
+                await bind.sessionToggleOption(
+                    sessionId: sessionId, value: 'follow-remote-cursor');
+                final newValue = bind.sessionGetToggleOptionSync(
+                    sessionId: sessionId, arg: 'follow-remote-cursor');
+                ShowRemoteCursorLockState.find(id).value = newValue;
+                final showCursorState = ShowRemoteCursorState.find(id);
+                final showCursorEnabled = bind.sessionGetToggleOptionSync(
+                    sessionId: sessionId, arg: 'show-remote-cursor');
+                if (!showCursorEnabled) {
+                  await bind.sessionToggleOption(
+                      sessionId: sessionId, value: 'show-remote-cursor');
+                  showCursorState.value = bind.sessionGetToggleOptionSync(
+                      sessionId: sessionId, arg: 'show-remote-cursor');
+                }
+              },
+      ),
+      optionRow(
+        title: 'Follow remote window focus',
+        value: followWindowValue,
+        reason: followBlocked,
+        onChanged: followBlocked != null
+            ? null
+            : (value) async {
+                if (value == null) return;
+                await bind.sessionToggleOption(
+                    sessionId: sessionId, value: 'follow-remote-window');
+              },
+      ),
+      futureBuilder(
+          future: _localScreenRectsFuture ??= getScreenRectList(),
+          hasData: (data) {
+            final localScreens = (data as List<Rect>).length;
+            final String? reason = !pi.isSupportMultiDisplay
+                ? translate('Not supported by the controlled PC')
+                : (localScreens <= 1
+                    ? translate('The controlling PC has only one display')
+                    : null);
+            final value = bind.sessionGetUseAllMyDisplaysForTheRemoteSession(
+                    sessionId: sessionId) ==
+                'Y';
+            return optionRow(
+              title: 'Use all my displays for the remote session',
+              value: value,
+              reason: reason,
+              onChanged: reason != null
+                  ? null
+                  : (v) {
+                      if (v == null) return;
+                      bind.sessionSetUseAllMyDisplaysForTheRemoteSession(
+                          sessionId: sessionId, value: v ? 'Y' : 'N');
+                    },
+            );
+          }),
+    ];
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [caption, ...rows],
+    );
   }
 }
 

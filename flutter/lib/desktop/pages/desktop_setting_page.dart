@@ -2505,7 +2505,17 @@ class _DisplayState extends State<_Display> {
   Widget other(BuildContext context) {
     final children =
         otherDefaultSettings().map((e) => otherRow(e.$1, e.$2)).toList();
-    return _Card(title: 'Other Default Options', children: children);
+    return _Card(title: 'New Session Defaults', children: [
+      Padding(
+        padding: const EdgeInsets.fromLTRB(_kCheckBoxLeftMargin, 10, 20, 8),
+        child: Text(
+          translate(
+              'These defaults apply to new sessions only; change the current session in the Control Center'),
+          style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor),
+        ),
+      ),
+      ...children,
+    ]);
   }
 }
 

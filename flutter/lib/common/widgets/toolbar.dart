@@ -1171,8 +1171,7 @@ Future<List<TToggleMenu>> toolbarDisplayToggle(
   if (pi.isSupportMultiDisplay &&
       (privacyModeState.isEmpty ||
           allowDisplaySwitchInPrivacyMode(pi, privacyModeState.value)) &&
-      pi.displaysCount.value > 1 &&
-      bind.mainGetUserDefaultOption(key: kKeyShowMonitorsToolbar) == 'Y') {
+      pi.displaysCount.value > 1) {
     final value =
         bind.sessionGetDisplaysAsIndividualWindows(sessionId: ffi.sessionId) ==
             'Y';
@@ -1201,13 +1200,15 @@ Future<List<TToggleMenu>> toolbarDisplayToggle(
         child: Text(translate('Use all my displays for the remote session'))));
   }
 
-  // 444
-  final codec_format = ffi.qualityMonitorModel.data.codecFormat;
-  if (versionCmp(pi.version, "1.2.4") >= 0 &&
-      (codec_format == "AV1" || codec_format == "VP9")) {
+  // 444: available for every peer >= 1.2.4. Toggling re-negotiates the codec
+  // via sessionChangePreferCodec, so the toggle stays visible even when the
+  // current codec is H.264/H.265 (with a hint that enabling switches codec).
+  if (versionCmp(pi.version, "1.2.4") >= 0) {
     final option = 'i444';
     final value =
         bind.sessionGetToggleOptionSync(sessionId: sessionId, arg: option);
+    final codec = ffi.qualityMonitorModel.data.codecFormat;
+    final supports444 = codec == 'AV1' || codec == 'VP9';
     v.add(TToggleMenu(
         value: value,
         actionId: kShortcutActionToggleTrueColor,
@@ -1216,7 +1217,23 @@ Future<List<TToggleMenu>> toolbarDisplayToggle(
           await bind.sessionToggleOption(sessionId: sessionId, value: option);
           bind.sessionChangePreferCodec(sessionId: sessionId);
         },
-        child: Text(translate('True color (4:4:4)'))));
+        child: supports444
+            ? Text(translate('True color (4:4:4)'))
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(translate('True color (4:4:4)')),
+                  const SizedBox(height: 2),
+                  Text(
+                    translate('Enabling switches the codec to AV1/VP9'),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          fontSize: 11,
+                          color: Theme.of(context).hintColor,
+                        ),
+                  ),
+                ],
+              )));
   }
 
   final showMobileKeyboardSettings = isDefaultConn &&
