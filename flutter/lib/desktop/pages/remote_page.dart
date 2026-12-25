@@ -125,11 +125,6 @@ class _RemotePageState extends State<RemotePage>
   // Uses kDefaultPointerLockCenterThrottleMs from consts.dart for the duration.
   Timer? _pointerLockCenterDebounceTimer;
 
-  // We need `_instanceIdOnEnterOrLeaveImage4Toolbar` together with `_onEnterOrLeaveImage4Toolbar`
-  // to identify the toolbar instance and its callback function.
-  int? _instanceIdOnEnterOrLeaveImage4Toolbar;
-  Function(bool)? _onEnterOrLeaveImage4Toolbar;
-
   late FFI _ffi;
   late final ResolutionAutoFit _resolutionAutoFit;
   Worker? _waylandKeyboardModeWorker;
@@ -178,8 +173,7 @@ class _RemotePageState extends State<RemotePage>
       if (mounted) {
         toolbarControls(context, widget.id, _ffi);
         registerSessionShortcutActions(_ffi,
-            tabController: widget.tabController,
-            toolbarState: widget.toolbarState);
+            tabController: widget.tabController);
         registerToolbarShortcuts(context, widget.id, _ffi);
       }
     });
@@ -729,25 +723,6 @@ class _RemotePageState extends State<RemotePage>
       );
 
   Widget buildBody(BuildContext context) {
-    remoteToolbar(BuildContext context) => RemoteToolbar(
-          id: widget.id,
-          ffi: _ffi,
-          state: widget.toolbarState,
-          onEnterOrLeaveImageSetter: (id, func) {
-            _instanceIdOnEnterOrLeaveImage4Toolbar = id;
-            _onEnterOrLeaveImage4Toolbar = func;
-          },
-          onEnterOrLeaveImageCleaner: (id) {
-            // If _instanceIdOnEnterOrLeaveImage4Toolbar != id
-            // it means `_onEnterOrLeaveImage4Toolbar` is not set or it has been changed to another toolbar.
-            if (_instanceIdOnEnterOrLeaveImage4Toolbar == id) {
-              _instanceIdOnEnterOrLeaveImage4Toolbar = null;
-              _onEnterOrLeaveImage4Toolbar = null;
-            }
-          },
-          setRemoteState: setState,
-        );
-
     bodyWidget() {
       return Stack(
         children: [
@@ -799,16 +774,8 @@ class _RemotePageState extends State<RemotePage>
                             ));
                       }
                     }(),
-              // Use Overlay to enable rebuild every time on menu button click.
-              // Hide toolbar when relative mouse mode is active to prevent
-              // cursor from escaping to toolbar area.
-              Obx(() => _ffi.inputModel.relativeMouseMode.value
-                  ? const Offstage()
-                  : _ffi.ffiModel.pi.isSet.isTrue
-                      ? Overlay(initialEntries: [
-                          OverlayEntry(builder: remoteToolbar)
-                        ])
-                      : remoteToolbar(context)),
+              // The floating toolbar has been removed; all of its functions
+              // live in the window title bar's control center.
               _ffi.ffiModel.pi.isSet.isFalse ? emptyOverlay() : Offstage(),
             ],
           ),
@@ -869,13 +836,6 @@ class _RemotePageState extends State<RemotePage>
 
     _cursorOverImage.value = true;
     _firstEnterImage.value = true;
-    if (_onEnterOrLeaveImage4Toolbar != null) {
-      try {
-        _onEnterOrLeaveImage4Toolbar!(true);
-      } catch (e) {
-        //
-      }
-    }
 
     // See [onWindowBlur].
     if (isMacOS) {
@@ -908,13 +868,6 @@ class _RemotePageState extends State<RemotePage>
 
     _cursorOverImage.value = false;
     _firstEnterImage.value = false;
-    if (_onEnterOrLeaveImage4Toolbar != null) {
-      try {
-        _onEnterOrLeaveImage4Toolbar!(false);
-      } catch (e) {
-        //
-      }
-    }
 
     // See [onWindowBlur].
     if (isMacOS) {

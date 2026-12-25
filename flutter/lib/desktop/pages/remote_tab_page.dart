@@ -255,21 +255,6 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
     final pi = ffi.ffiModel.pi;
     final perms = ffi.ffiModel.permissions;
     final sessionId = ffi.sessionId;
-    final toolbarState = remotePage.toolbarState;
-    menu.addAll([
-      MenuEntryButton<String>(
-        childBuilder: (TextStyle? style) => Obx(() => Text(
-              translate(
-                  toolbarState.hide.isTrue ? 'Show Toolbar' : 'Hide Toolbar'),
-              style: style,
-            )),
-        proc: () {
-          toolbarState.switchHide(sessionId);
-          cancelFunc();
-        },
-        padding: padding,
-      ),
-    ]);
 
     if (tabController.state.value.tabs.length > 1) {
       final splitAction = MenuEntryButton<String>(

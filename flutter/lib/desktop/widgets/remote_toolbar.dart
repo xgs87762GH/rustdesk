@@ -1702,8 +1702,11 @@ class _ControlCenterPanelState extends State<_ControlCenterPanel> {
         bind.mainGetLocalOption(key: kOptionHideRecordingButton) != 'Y' &&
             (ffi.recordingModel.start ||
                 ffiModel.permissions['recording'] != false);
+    final privacyModeState = PrivacyModeState.find(id);
+    final canSwitchDisplay = privacyModeState.isEmpty ||
+        allowDisplaySwitchInPrivacyMode(pi, privacyModeState.value);
     return ControlCenterSpec(
-      hasMultipleDisplays: pi.displaysCount.value > 1,
+      hasMultipleDisplays: canSwitchDisplay && pi.displaysCount.value > 1,
       hasVirtualDisplay: showVirtualDisplayMenu(ffi),
       isDefaultConnection: isDefaultConn,
       isFullscreen: stateGlobal.fullscreen.isTrue,
@@ -2103,6 +2106,8 @@ class _ControlCenterPanelState extends State<_ControlCenterPanel> {
     switch (tile.id) {
       case ControlCenterTileId.virtualDisplay:
         return getVirtualDisplayMenuChildren(ffi, id, null);
+      case ControlCenterTileId.switchDisplay:
+        return [_monitorMenu(context)];
       case ControlCenterTileId.adaptive:
         return [_adaptiveMenu(context)];
       case ControlCenterTileId.quality:
@@ -2128,8 +2133,10 @@ class _ControlCenterPanelState extends State<_ControlCenterPanel> {
         return [_securityMenu(context)];
       case ControlCenterTileId.fileClipboard:
         return [_fileClipboardMenu(context)];
+      case ControlCenterTileId.textChat:
+        return _chatMenu(context);
       case ControlCenterTileId.inputDevices:
-        return [_inputDevicesMenu()];
+        return [_inputDevicesMenu(context)];
       case ControlCenterTileId.toolsRecord:
         return [_toolsMenu(context, primary: true)];
       case ControlCenterTileId.moreTools:
@@ -2143,9 +2150,6 @@ class _ControlCenterPanelState extends State<_ControlCenterPanel> {
 
   void _onTileAction(BuildContext context, ControlCenterTile tile) {
     switch (tile.id) {
-      case ControlCenterTileId.switchDisplay:
-        _switchToNextDisplay();
-        break;
       case ControlCenterTileId.fullscreen:
         widget.setFullscreen(!stateGlobal.fullscreen.isTrue);
         break;
@@ -2191,23 +2195,130 @@ class _ControlCenterPanelState extends State<_ControlCenterPanel> {
     ffi.chatModel.toggleChatOverlay();
   }
 
-  /// Switches the session to the next monitor of the controlled PC, wrapping
-  /// around after the last one. Mirrors what tapping a monitor in the monitor
-  /// menu does.
-  void _switchToNextDisplay() {
-    final count = pi.displays.length;
-    if (count <= 1) return;
-    final current = CurrentDisplayState.find(id).value;
-    final next = (current >= 0 && current < count) ? (current + 1) % count : 0;
-    if (next == current) return;
+  /// Monitor picker migrated from the floating toolbar's monitor menu:
+  /// choose a specific display, all monitors, or open displays as individual
+  /// windows.
+  Widget _monitorMenu(BuildContext context) {
+    final rows = <Widget>[];
+    final display = CurrentDisplayState.find(id);
+    final theme = Theme.of(context);
+    final check =
+        Icon(Icons.check, size: 16, color: theme.colorScheme.primary);
+    for (var i = 0; i < pi.displays.length; i++) {
+      rows.add(MenuButton(
+        ffi: ffi,
+        onPressed: () => _selectMonitor(i),
+        trailingIcon: display.value == i ? check : null,
+        child: Text('${translate('Monitor')} ${i + 1}'),
+      ));
+    }
+    final supportIndividualWindows = !isWeb && pi.isSupportMultiDisplay;
+    if (supportIndividualWindows && pi.displays.length > 1) {
+      rows.add(MenuButton(
+        ffi: ffi,
+        onPressed: () => _selectMonitor(kAllDisplayValue),
+        trailingIcon: display.value == kAllDisplayValue ? check : null,
+        child: Text(translate('All monitors')),
+      ));
+      rows.add(CkbMenuButton(
+        value: bind.sessionGetDisplaysAsIndividualWindows(
+                sessionId: ffi.sessionId) ==
+            'Y',
+        onChanged: (value) async {
+          if (value == null) return;
+          await bind.sessionSetDisplaysAsIndividualWindows(
+              sessionId: ffi.sessionId, value: value ? 'Y' : 'N');
+        },
+        child: Text(translate('Show displays as individual windows')),
+        ffi: ffi,
+      ));
+    }
+    if (rows.isEmpty) rows.add(_unavailableRow());
+    return _column(rows);
+  }
+
+  void _selectMonitor(int i) {
+    final privacyModeState = PrivacyModeState.find(id);
+    if (privacyModeState.isNotEmpty &&
+        !allowDisplaySwitchInPrivacyMode(pi, privacyModeState.value)) {
+      return;
+    }
+    final display = CurrentDisplayState.find(id);
+    if (display.value == i) return;
     final asIndividualWindows = pi.isSupportMultiDisplay &&
         bind.sessionGetDisplaysAsIndividualWindows(sessionId: ffi.sessionId) ==
             'Y';
     if (asIndividualWindows) {
-      openMonitorInNewTabOrWindow(next, ffi.id, pi);
+      openMonitorInNewTabOrWindow(i, ffi.id, pi);
     } else {
-      openMonitorInTheSameTab(next, ffi, pi, updateCursorPos: true);
+      openMonitorInTheSameTab(i, ffi, pi, updateCursorPos: true);
     }
+  }
+
+  /// Chat tile panel migrated from the toolbar chat menu: text chat plus
+  /// voice call (request / waiting / connected audio input + stop). Returns
+  /// null when voice call is hidden so the tile stays a direct chat action.
+  List<Widget>? _chatMenu(BuildContext context) {
+    if (isWeb ||
+        bind.mainGetBuildinOption(key: kOptionHideToolbarVoiceCall) == 'Y') {
+      return null;
+    }
+    return [_chatVoicePanel(context)];
+  }
+
+  Widget _chatVoicePanel(BuildContext context) {
+    final rows = <Widget>[];
+    rows.add(MenuButton(
+      ffi: ffi,
+      onPressed: _openTextChat,
+      child: Text(translate('Text chat')),
+    ));
+    switch (ffi.chatModel.voiceCallStatus.value) {
+      case VoiceCallStatus.waitingForResponse:
+        rows.add(MenuButton(
+          ffi: ffi,
+          onPressed: () => bind.sessionCloseVoiceCall(sessionId: ffi.sessionId),
+          child: Text(translate('Waiting')),
+        ));
+        break;
+      case VoiceCallStatus.connected:
+        rows.add(AudioInput(
+          builder: (devices, currentDevice, setDevice) {
+            return Column(
+              children: devices
+                  .map((d) => RdoMenuButton<String>(
+                        child: Container(
+                          constraints: const BoxConstraints(maxWidth: 220),
+                          child: Text(d, overflow: TextOverflow.ellipsis),
+                        ),
+                        value: d,
+                        groupValue: currentDevice,
+                        onChanged: (v) {
+                          if (v != null) setDevice(v);
+                        },
+                        ffi: ffi,
+                      ))
+                  .toList(),
+            );
+          },
+          isCm: false,
+          isVoiceCall: true,
+        ));
+        rows.add(MenuButton(
+          ffi: ffi,
+          onPressed: () => bind.sessionCloseVoiceCall(sessionId: ffi.sessionId),
+          child: Text(translate('Stop voice call')),
+        ));
+        break;
+      default:
+        rows.add(MenuButton(
+          ffi: ffi,
+          onPressed: () =>
+              bind.sessionRequestVoiceCall(sessionId: ffi.sessionId),
+          child: Text(translate('Voice call')),
+        ));
+    }
+    return _column(rows, withDividers: true);
   }
 
   Widget _menuHint(BuildContext context, String text) {
@@ -2408,7 +2519,14 @@ class _ControlCenterPanelState extends State<_ControlCenterPanel> {
         ffi: ffi,
         onPressed: () =>
             handleOsPasswordAction(ffi.sessionId, ffi.dialogManager),
-        trailingIcon: Icon(Icons.edit, size: 16),
+        trailingIcon: IconButton(
+          onPressed: () =>
+              handleOsPasswordEditIcon(ffi.sessionId, ffi.dialogManager),
+          icon: const Icon(Icons.edit, size: 16),
+          tooltip: translate('Set OS password'),
+          padding: EdgeInsets.zero,
+          constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+        ),
         child: Text(translate('OS Password')),
       ));
     }
@@ -2450,15 +2568,39 @@ class _ControlCenterPanelState extends State<_ControlCenterPanel> {
     return _column([...rows, toggles], withDividers: true);
   }
 
-  Widget _inputDevicesMenu() {
+  /// Input & devices panel: cursor toggles, every keyboard setting that used
+  /// to live in the toolbar keyboard menu (mode, local layout, input source,
+  /// lock indicators, view-only, show my cursor, system shortcuts, sync lock
+  /// keys, mouse toggles, trackpad speed) and Android peer actions.
+  Widget _inputDevicesMenu(BuildContext context) {
     final rows = <Widget>[];
-    if (ffi.connType == ConnType.defaultConn) {
+    final isDefaultConn = ffi.connType == ConnType.defaultConn;
+    if (isDefaultConn) {
       rows.add(_DisplayMenu(
         id: id,
         ffi: ffi,
         setFullscreen: widget.setFullscreen,
         sections: const {_DisplaySection.cursor},
       ));
+    }
+    final keyboardMenu = _KeyboardMenu(id: id, ffi: ffi);
+    if (ffiModel.keyboard) {
+      rows.add(_column([
+        keyboardMenu.keyboardMode(),
+        keyboardMenu.localKeyboardType(),
+        keyboardMenu.inputSource(),
+        keyboardMenu.lockStateIndicators(),
+        keyboardMenu.viewMode(),
+        if ([kPeerPlatformWindows, kPeerPlatformMacOS, kPeerPlatformLinux]
+            .contains(pi.platform))
+          keyboardMenu.showMyCursor(),
+        keyboardMenu.sendSystemShortcutsToggle(),
+        keyboardMenu.syncLocalLockToggle(),
+      ]));
+      final waylandReset = _controlByLabel(
+          toolbarControls(context, id, ffi),
+          'wayland-keyboard-input-reset-choice-tip');
+      if (waylandReset != null) rows.add(waylandReset);
     }
     final toggles = toolbarKeyboardToggles(ffi);
     if (toggles.isNotEmpty) {
@@ -2470,6 +2612,19 @@ class _ControlCenterPanelState extends State<_ControlCenterPanel> {
                 ffi: ffi,
               ))
           .toList()));
+    }
+    if (isDesktop && ffiModel.keyboard) {
+      final enabled = !ffiModel.viewOnly;
+      rows.add(MenuButton(
+        ffi: ffi,
+        onPressed:
+            enabled ? () => trackpadSpeedDialog(ffi.sessionId, ffi) : null,
+        child: Text(translate('Trackpad speed')),
+      ));
+    }
+    if (pi.platform == kPeerPlatformAndroid) {
+      final mobile = keyboardMenu.mobileActions();
+      if (mobile.isNotEmpty) rows.add(_column(mobile));
     }
     if (rows.isEmpty) rows.add(_unavailableRow());
     return _column(rows, withDividers: true);
