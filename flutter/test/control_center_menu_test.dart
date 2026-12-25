@@ -18,7 +18,7 @@ void main() {
     );
     expect(
       kControlCenterTabs.map((t) => t.label).toList(),
-      ['Common', 'Display', 'Collaborate', 'Session'],
+      ['Common', 'Screen', 'Collaborate', 'Session'],
     );
     for (final tab in kControlCenterTabs) {
       expect(tab.tiles.length, 6, reason: '${tab.id} must keep six tiles');

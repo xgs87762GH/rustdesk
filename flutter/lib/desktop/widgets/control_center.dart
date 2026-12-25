@@ -76,17 +76,17 @@ const List<ControlCenterTab> kControlCenterTabs = [
     tiles: [
       ControlCenterTile(
         id: ControlCenterTileId.virtualDisplay,
-        label: 'Virtual display',
+        label: 'Virtual screen',
         icon: Icons.desktop_windows_outlined,
       ),
       ControlCenterTile(
         id: ControlCenterTileId.switchDisplay,
-        label: 'Switch display',
+        label: 'Switch screen',
         icon: Icons.switch_video_outlined,
       ),
       ControlCenterTile(
         id: ControlCenterTileId.adaptive,
-        label: 'Adaptive',
+        label: 'Window and adaptive',
         icon: Icons.aspect_ratio_outlined,
       ),
       ControlCenterTile(
@@ -108,7 +108,7 @@ const List<ControlCenterTab> kControlCenterTabs = [
   ),
   ControlCenterTab(
     id: ControlCenterTabId.display,
-    label: 'Display',
+    label: 'Screen',
     tiles: [
       ControlCenterTile(
         id: ControlCenterTileId.quality,
@@ -132,7 +132,7 @@ const List<ControlCenterTab> kControlCenterTabs = [
       ),
       ControlCenterTile(
         id: ControlCenterTileId.virtualDisplay,
-        label: 'Virtual display',
+        label: 'Virtual screen',
         icon: Icons.desktop_windows_outlined,
       ),
       ControlCenterTile(
@@ -209,7 +209,7 @@ const List<ControlCenterTab> kControlCenterTabs = [
       ),
       ControlCenterTile(
         id: ControlCenterTileId.close,
-        label: 'Disconnect',
+        label: 'Exit remote',
         icon: Icons.power_settings_new_outlined,
         danger: true,
       ),

@@ -871,7 +871,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Switch to the next monitor of the controlled PC", "切换到被控端的下一台显示器"),
         ("Smooth, clear or custom bitrate", "流畅、清晰或自定义码率"),
         ("Fit the picture or change the controlled PC's resolution", "调整画面缩放，或修改被控端分辨率"),
-        ("End this remote session", "结束本次远程控制"),
+        ("End this remote session", "结束本次会话"),
         ("More display settings", "更多显示设置"),
         ("View mode, scroll, codec, cursor, audio, clipboard and privacy", "画面缩放、滚动、编码、鼠标、声音、剪贴板和隐私"),
         ("Only scales the picture to fit your window; the controlled PC's resolution is not changed (recommended)", "只缩放本端画面来适应窗口，不修改被控端分辨率（推荐）"),
@@ -936,5 +936,10 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Peer", "被控端"),
         ("Delay", "延迟"),
         ("Terminal (beta)", "终端 (beta)"),
+        ("Screen", "画面"),
+        ("Virtual screen", "虚拟屏"),
+        ("Switch screen", "切换屏幕"),
+        ("Window and adaptive", "窗口与自适应"),
+        ("Exit remote", "退出远控"),
     ].iter().cloned().collect();
 }

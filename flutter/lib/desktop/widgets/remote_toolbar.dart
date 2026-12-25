@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common/widgets/audio_input.dart';
 import 'package:flutter_hbb/common/widgets/dialog.dart';
@@ -846,6 +847,8 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
       ffi: widget.ffi,
       state: widget.state,
       setFullscreen: _setFullscreen,
+      toolbarKey: _toolbarKey,
+      edge: edge,
       onDisconnect: () async {
         if (await showConnEndAuditDialogCloseCanceled(ffi: widget.ffi)) {
           return;
@@ -1376,16 +1379,36 @@ Widget _menuTile(
 /// A tile either runs an action directly or opens one short panel; there is
 /// no deeper nested menu. Every tile shows its current value, so the session
 /// state is visible at a glance without opening anything.
-/// Gap between the floating toolbar's bottom edge and the control center
-/// panel, so the panel hangs cleanly from the toolbar instead of overlapping it.
-const double _kControlCenterMenuGap = 8;
+/// Prototype A3 design tokens (remote-ui-prototype.html, scheme A3): the
+/// control center hangs below the floating toolbar, right-aligned with the
+/// toolbar's right edge, and uses the prototype's card/tab styling 1:1.
+const double _kControlCenterPanelWidth = 286;
+const double _kControlCenterPanelGap = 6;
+const Color _kControlCenterBrand = Color(0xFF2563EB);
+const Color _kControlCenterInk = Color(0xFF1F2430);
+const Color _kControlCenterSub = Color(0xFF6B7280);
+const Color _kControlCenterLine = Color(0xFFE6EAF0);
+const Color _kControlCenterLineHover = Color(0xFFC7D6F5);
+const Color _kControlCenterDanger = Color(0xFFE5484D);
+const Color _kControlCenterDangerLine = Color(0xFFF6D0D1);
+const Color _kControlCenterIcon = Color(0xFF374151);
+const Color _kControlCenterTabBg = Color(0xFFF1F5F9);
+const Color _kControlCenterTabHover = Color(0xFFE7EDF6);
+const Color _kControlCenterTabText = Color(0xFF475569);
+const Color _kControlCenterTileHover = Color(0xFFF8FBFF);
 
-class _ControlCenterMenu extends StatelessWidget {
+double _controlCenterPanelWidth(BuildContext context) => math.min(
+    _kControlCenterPanelWidth,
+    math.max(232.0, MediaQuery.sizeOf(context).width - 40));
+
+class _ControlCenterMenu extends StatefulWidget {
   final String id;
   final FFI ffi;
   final ToolbarState state;
   final Function(bool) setFullscreen;
   final VoidCallback? onDisconnect;
+  final GlobalKey toolbarKey;
+  final _ToolbarEdge edge;
 
   const _ControlCenterMenu({
     Key? key,
@@ -1393,34 +1416,218 @@ class _ControlCenterMenu extends StatelessWidget {
     required this.ffi,
     required this.state,
     required this.setFullscreen,
+    required this.toolbarKey,
+    required this.edge,
     this.onDisconnect,
   }) : super(key: key);
 
   @override
+  State<_ControlCenterMenu> createState() => _ControlCenterMenuState();
+}
+
+class _ControlCenterMenuState extends State<_ControlCenterMenu> {
+  final MenuController _controller = MenuController();
+  final GlobalKey _buttonKey = GlobalKey();
+  bool _hover = false;
+  bool _open = false;
+
+  /// Opens the panel right below the toolbar's bottom edge, right-aligned
+  /// with the toolbar (prototype A3 hangs the popup from the title bar's
+  /// right side). Toolbars docked to another edge keep the panel under the
+  /// button.
+  Offset _panelPosition(BuildContext context) {
+    final panelWidth = _controlCenterPanelWidth(context);
+    final anchorBox =
+        _buttonKey.currentContext?.findRenderObject() as RenderBox?;
+    final toolbarBox =
+        widget.toolbarKey.currentContext?.findRenderObject() as RenderBox?;
+    if (anchorBox == null ||
+        toolbarBox == null ||
+        !anchorBox.hasSize ||
+        !toolbarBox.hasSize) {
+      return const Offset(
+          0, _ToolbarTheme.buttonVMargin + _kControlCenterPanelGap);
+    }
+    if (widget.edge != _ToolbarEdge.top) {
+      return Offset(0, anchorBox.size.height + _kControlCenterPanelGap);
+    }
+    final anchorTopLeft = anchorBox.localToGlobal(Offset.zero);
+    final toolbarBottomRight =
+        toolbarBox.localToGlobal(toolbarBox.size.bottomRight(Offset.zero));
+    return Offset(
+      (toolbarBottomRight.dx - panelWidth) - anchorTopLeft.dx,
+      (toolbarBottomRight.dy + _kControlCenterPanelGap) - anchorTopLeft.dy,
+    );
+  }
+
+  void _setOpen(bool value) {
+    if (!mounted || _open == value) return;
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _open != value) setState(() => _open = value);
+      });
+    } else {
+      setState(() => _open = value);
+    }
+  }
+
+  void _toggleMenu() {
+    if (_controller.isOpen) {
+      _controller.close();
+      return;
+    }
+    _menuDismissCallback(widget.ffi);
+    _controller.open(position: _panelPosition(context));
+  }
+
+  MenuStyle _panelStyle(BuildContext context) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    return MenuStyle(
+      backgroundColor:
+          MaterialStatePropertyAll(dark ? theme.cardColor : Colors.white),
+      elevation: const MaterialStatePropertyAll(8),
+      shadowColor: MaterialStatePropertyAll(
+          dark ? Colors.black : const Color(0x660F172A)),
+      side: const MaterialStatePropertyAll(BorderSide.none),
+      shape: MaterialStatePropertyAll(RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12))),
+      padding: const MaterialStatePropertyAll(EdgeInsets.all(8)),
+    );
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return _IconSubmenuButton(
-      tooltip: 'Control Center',
-      svg: "assets/control_center.svg",
-      color: _ToolbarTheme.blueColor,
-      hoverColor: _ToolbarTheme.hoverBlueColor,
-      ffi: ffi,
-      menuStyle: _ToolbarTheme.defaultMenuStyle(context).copyWith(
-        padding: MaterialStateProperty.all(const EdgeInsets.all(8)),
+    final icon = SvgPicture.asset(
+      "assets/control_center.svg",
+      colorFilter: const ColorFilter.mode(Colors.white, BlendMode.srcIn),
+      width: _ToolbarTheme.buttonSize,
+      height: _ToolbarTheme.buttonSize,
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(
+          horizontal: _ToolbarTheme.buttonHMargin,
+          vertical: _ToolbarTheme.buttonVMargin),
+      child: MenuAnchor(
+        controller: _controller,
+        style: _panelStyle(context),
+        onOpen: () => _setOpen(true),
+        onClose: () => _setOpen(false),
+        menuChildren: [
+          _buildPointerTrackWidget(
+            _ControlCenterPanel(
+              id: widget.id,
+              ffi: widget.ffi,
+              setFullscreen: widget.setFullscreen,
+              onDisconnect: widget.onDisconnect,
+            ),
+            widget.ffi,
+          ),
+        ],
+        builder: (context, controller, child) {
+          return SizedBox(
+            key: _buttonKey,
+            width: _ToolbarTheme.buttonSize,
+            height: _ToolbarTheme.buttonSize,
+            child: Tooltip(
+              message: translate('Control Center'),
+              child: MouseRegion(
+                cursor: SystemMouseCursors.click,
+                onEnter: (_) => setState(() => _hover = true),
+                onExit: (_) => setState(() => _hover = false),
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: _toggleMenu,
+                  child: Container(
+                    decoration: BoxDecoration(
+                      borderRadius:
+                          BorderRadius.circular(_ToolbarTheme.iconRadius),
+                      color: (_hover || _open)
+                          ? _ToolbarTheme.hoverBlueColor
+                          : _ToolbarTheme.blueColor,
+                    ),
+                    alignment: Alignment.center,
+                    child: icon,
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
       ),
-      // Hang the panel just below the floating toolbar's bottom edge instead
-      // of anchoring it to the button box: the button sits inside the
-      // toolbar's vertical margin and border, so the default anchor would
-      // cover the toolbar's bottom edge and clip the buttons.
-      alignmentOffset: const Offset(
-          0, _ToolbarTheme.buttonVMargin + 1 + _kControlCenterMenuGap),
-      menuChildrenGetter: (_) => [
-        _ControlCenterPanel(
-          id: id,
-          ffi: ffi,
-          setFullscreen: setFullscreen,
-          onDisconnect: onDisconnect,
+    );
+  }
+}
+
+class _ControlCenterTabButton extends StatefulWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _ControlCenterTabButton({
+    Key? key,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  }) : super(key: key);
+
+  @override
+  State<_ControlCenterTabButton> createState() =>
+      _ControlCenterTabButtonState();
+}
+
+class _ControlCenterTabButtonState extends State<_ControlCenterTabButton> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final Color background;
+    if (widget.selected) {
+      background = _kControlCenterBrand;
+    } else if (_hover) {
+      background =
+          dark ? Colors.white.withOpacity(0.14) : _kControlCenterTabHover;
+    } else {
+      background = dark ? Colors.white.withOpacity(0.08) : _kControlCenterTabBg;
+    }
+    final Color foreground = widget.selected
+        ? Colors.white
+        : (dark ? theme.hintColor : _kControlCenterTabText);
+    return Semantics(
+      button: true,
+      selected: widget.selected,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            padding: const EdgeInsets.symmetric(vertical: 6),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: background,
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Text(
+              widget.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 12,
+                height: 1.2,
+                fontWeight: FontWeight.w600,
+                color: foreground,
+              ),
+            ),
+          ),
         ),
-      ],
+      ),
     );
   }
 }
@@ -1515,10 +1722,8 @@ class _ControlCenterPanelState extends State<_ControlCenterPanel> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     // Keep the panel usable in narrow remote windows instead of overflowing.
-    final panelWidth =
-        math.min(328.0, math.max(232.0, MediaQuery.sizeOf(context).width - 40));
+    final panelWidth = _controlCenterPanelWidth(context);
     return SizedBox(
       width: panelWidth,
       child: Obx(() {
@@ -1531,8 +1736,7 @@ class _ControlCenterPanelState extends State<_ControlCenterPanel> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            _buildTabBar(context, theme),
-            const SizedBox(height: 8),
+            _buildTabBar(),
             _buildTileGrid(context, tab, spec),
           ],
         );
@@ -1540,52 +1744,27 @@ class _ControlCenterPanelState extends State<_ControlCenterPanel> {
     );
   }
 
-  Widget _buildTabBar(BuildContext context, ThemeData theme) {
-    final selectedColor = theme.colorScheme.primary;
-    final onSelectedColor = theme.colorScheme.onPrimary;
-    return Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.onSurface.withOpacity(0.06),
-        borderRadius: BorderRadius.circular(9),
-      ),
+  Widget _buildTabBar() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 2, 4, 8),
       child: Row(
-        children: kControlCenterTabs.map((tab) {
-          final selected = tab.id == _tabId;
-          return Expanded(
-            child: Semantics(
-              button: true,
-              selected: selected,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(7),
+        children: [
+          for (var i = 0; i < kControlCenterTabs.length; i++) ...[
+            if (i > 0) const SizedBox(width: 4),
+            Expanded(
+              child: _ControlCenterTabButton(
+                label: translate(kControlCenterTabs[i].label),
+                selected: kControlCenterTabs[i].id == _tabId,
                 onTap: () {
-                  if (_tabId != tab.id) {
-                    setState(() => _tabId = tab.id);
+                  final tabId = kControlCenterTabs[i].id;
+                  if (_tabId != tabId) {
+                    setState(() => _tabId = tabId);
                   }
                 },
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 150),
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: selected ? selectedColor : Colors.transparent,
-                    borderRadius: BorderRadius.circular(7),
-                  ),
-                  child: Text(
-                    translate(tab.label),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      fontSize: 12.5,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                      color: selected ? onSelectedColor : theme.hintColor,
-                    ),
-                  ),
-                ),
               ),
             ),
-          );
-        }).toList(),
+          ],
+        ],
       ),
     );
   }
@@ -1611,10 +1790,13 @@ class _ControlCenterPanelState extends State<_ControlCenterPanel> {
       ));
       if (i + 2 < tiles.length) rows.add(const SizedBox(height: 6));
     }
-    return Column(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: rows,
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 2, 4, 6),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: rows,
+      ),
     );
   }
 
@@ -1622,7 +1804,7 @@ class _ControlCenterPanelState extends State<_ControlCenterPanel> {
       BuildContext context, ControlCenterTile tile, ControlCenterSpec spec) {
     final enabled = spec.isTileEnabled(tile.id);
     final content = _tileContent(context, tile, enabled: enabled);
-    final style = _tileButtonStyle(context, danger: tile.danger);
+    final style = _tileButtonStyle(context, danger: tile.danger, enabled: enabled);
     if (!enabled) {
       return MenuItemButton(
         style: style,
@@ -1664,47 +1846,69 @@ class _ControlCenterPanelState extends State<_ControlCenterPanel> {
     );
   }
 
-  ButtonStyle _tileButtonStyle(BuildContext context, {required bool danger}) {
+  /// Card-style tile, matching prototype A3: white card with a 1px line
+  /// border, 9px radius, hover background/border tint and a 12px-ish two-line
+  /// label. Danger tiles switch the text/icon/border to red.
+  ButtonStyle _tileButtonStyle(BuildContext context,
+      {required bool danger, required bool enabled}) {
     final theme = Theme.of(context);
-    final hoverColor =
-        (danger ? Colors.red : theme.colorScheme.primary).withOpacity(0.08);
+    final dark = theme.brightness == Brightness.dark;
+    final background = dark ? theme.cardColor : Colors.white;
+    final line = dark
+        ? Colors.white.withOpacity(0.08)
+        : (danger ? _kControlCenterDangerLine : _kControlCenterLine);
+    final hoverLine = danger ? _kControlCenterDanger : _kControlCenterLineHover;
+    final hoverBackground =
+        dark ? Colors.white.withOpacity(0.06) : _kControlCenterTileHover;
+    bool active(Set<MaterialState> states) =>
+        states.contains(MaterialState.hovered) ||
+        states.contains(MaterialState.pressed) ||
+        states.contains(MaterialState.focused);
     return ButtonStyle(
-      padding: const MaterialStatePropertyAll(EdgeInsets.zero),
+      padding: const MaterialStatePropertyAll(
+          EdgeInsets.symmetric(horizontal: 9, vertical: 8)),
       minimumSize: const MaterialStatePropertyAll(Size.zero),
       tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-      shape: MaterialStatePropertyAll(RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(8),
-      )),
-      overlayColor: MaterialStateProperty.resolveWith((states) {
-        if (states.contains(MaterialState.hovered) ||
-            states.contains(MaterialState.pressed) ||
-            states.contains(MaterialState.focused)) {
-          return hoverColor;
-        }
-        return Colors.transparent;
+      visualDensity: VisualDensity.standard,
+      alignment: Alignment.centerLeft,
+      backgroundColor: MaterialStateProperty.resolveWith((states) {
+        if (enabled && active(states)) return hoverBackground;
+        return background;
       }),
+      side: MaterialStateProperty.resolveWith((states) {
+        if (enabled && active(states)) return BorderSide(color: hoverLine);
+        return BorderSide(color: line);
+      }),
+      shape: MaterialStatePropertyAll(
+          RoundedRectangleBorder(borderRadius: BorderRadius.circular(9))),
+      overlayColor: const MaterialStatePropertyAll(Colors.transparent),
     );
   }
 
   Widget _tileContent(BuildContext context, ControlCenterTile tile,
       {required bool enabled}) {
     final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
     final isFullscreen = stateGlobal.fullscreen.isTrue;
     final label =
         translate(controlCenterTileLabel(tile, isFullscreen: isFullscreen));
-    final baseColor = tile.danger
-        ? Colors.red
-        : (theme.textTheme.bodyMedium?.color ?? theme.colorScheme.onSurface);
-    final titleColor = enabled ? baseColor : baseColor.withOpacity(0.38);
-    final valueColor = tile.danger
-        ? Colors.red.withOpacity(enabled ? 0.72 : 0.38)
-        : theme.hintColor.withOpacity(enabled ? 1 : 0.55);
-    final iconColor = tile.danger
-        ? Colors.red.withOpacity(enabled ? 1 : 0.45)
-        : theme.colorScheme.primary.withOpacity(enabled ? 1 : 0.38);
-    final valueStyle = theme.textTheme.bodySmall?.copyWith(
+    final Color ink = tile.danger
+        ? _kControlCenterDanger
+        : (dark
+            ? (theme.textTheme.bodyMedium?.color ?? Colors.white)
+            : _kControlCenterInk);
+    final Color sub = dark ? theme.hintColor : _kControlCenterSub;
+    final Color iconColor = tile.danger
+        ? _kControlCenterDanger
+        : (dark ? Colors.white70 : _kControlCenterIcon);
+    final titleColor = enabled ? ink : ink.withOpacity(0.38);
+    final valueColor = enabled ? sub : sub.withOpacity(0.55);
+    final effectiveIconColor =
+        enabled ? iconColor : iconColor.withOpacity(0.38);
+    final valueStyle = TextStyle(
       fontSize: 10.5,
-      height: 1.2,
+      height: 1.3,
+      fontWeight: FontWeight.w400,
       color: valueColor,
     );
     final Widget valueWidget;
@@ -1725,47 +1929,40 @@ class _ControlCenterPanelState extends State<_ControlCenterPanel> {
         style: valueStyle,
       );
     }
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 7),
-      child: Row(
-        children: [
-          Container(
-            width: 26,
-            height: 26,
-            decoration: BoxDecoration(
-              color: iconColor.withOpacity(0.12),
-              borderRadius: BorderRadius.circular(7),
-            ),
-            child: Icon(
-              controlCenterTileIcon(tile, isFullscreen: isFullscreen),
-              size: 16,
-              color: iconColor,
-            ),
+    return Row(
+      children: [
+        SizedBox(
+          width: 18,
+          height: 18,
+          child: Icon(
+            controlCenterTileIcon(tile, isFullscreen: isFullscreen),
+            size: 17,
+            color: effectiveIconColor,
           ),
-          const SizedBox(width: 7),
-          Expanded(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    fontSize: 12.5,
-                    height: 1.2,
-                    fontWeight: FontWeight.w600,
-                    color: titleColor,
-                  ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.25,
+                  fontWeight: FontWeight.w600,
+                  color: titleColor,
                 ),
-                const SizedBox(height: 2),
-                valueWidget,
-              ],
-            ),
+              ),
+              const SizedBox(height: 2),
+              valueWidget,
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
@@ -1787,7 +1984,7 @@ class _ControlCenterPanelState extends State<_ControlCenterPanel> {
             CurrentDisplayState.find(id).value, pi.displays.length);
         return position.isEmpty
             ? translate('Not available')
-            : '${translate('Display')} $position';
+            : '${translate('Monitor')} $position';
       case ControlCenterTileId.adaptive:
         final fit = ResolutionAutoFit.find(id)?.state.value ??
             const ResolutionFitState(
@@ -1852,7 +2049,7 @@ class _ControlCenterPanelState extends State<_ControlCenterPanel> {
         return translate('Port forwarding · Camera · Refresh');
       case ControlCenterTileId.refresh:
         final hint = ShortcutDisplay.formatFor(kShortcutActionRefresh);
-        return (hint == null || hint.isEmpty) ? translate('Refresh') : hint;
+        return (hint == null || hint.isEmpty) ? 'F5' : hint;
       case ControlCenterTileId.screenshot:
         return ffiModel.timerScreenshot != null
             ? translate('Taking screenshot')
@@ -4587,7 +4784,6 @@ class _IconSubmenuButton extends StatefulWidget {
   final MenuStyle? menuStyle;
   final FFI? ffi;
   final double? width;
-  final Offset? alignmentOffset;
 
   _IconSubmenuButton({
     Key? key,
@@ -4600,7 +4796,6 @@ class _IconSubmenuButton extends StatefulWidget {
     this.ffi,
     this.menuStyle,
     this.width,
-    this.alignmentOffset,
   }) : super(key: key);
 
   @override
@@ -4632,7 +4827,6 @@ class _IconSubmenuButtonState extends State<_IconSubmenuButton> {
             menuStyle:
                 widget.menuStyle ?? _ToolbarTheme.defaultMenuStyle(context),
             style: _ToolbarTheme.defaultMenuButtonStyle,
-            alignmentOffset: widget.alignmentOffset,
             onHover: (value) => setState(() {
                   hover = value;
                 }),
