@@ -12,6 +12,9 @@ on:
       publish-update-metadata:
         type: boolean
         default: false
+      priority-order:
+        type: boolean
+        default: false
 
 # NOTE: F-Droid builder script 'flutter/build_fdroid.sh' reads environment
 # variables from this workflow!
@@ -156,6 +159,39 @@ jobs:
           tag_name: ${{ env.TAG_NAME }}
           files: |
             rustdesk.sbom.json
+
+  # Batch gates for priority-order builds. Publishing builds still run with zero cache;
+  # these gates only order when jobs start, they do not cache anything.
+  # When priority-order is false, each gate finishes immediately and downstream jobs keep
+  # their original dependency behavior (implicit success() on their own `needs`).
+  # When priority-order is true, `always() && !cancelled()` lets a gate pass even if an
+  # earlier wave failed, so later waves are not skipped because of an unrelated job.
+  gate-batch-1:
+    needs: [build-for-windows-flutter, build-rustdesk-android]
+    if: ${{ !inputs.priority-order || (always() && !cancelled()) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - run: echo "Wave 1 (Windows Flutter + Android per-arch APK) finished; starting wave 2."
+
+  gate-batch-2:
+    needs: [gate-batch-1, build-for-macOS, build-rustdesk-linux]
+    if: ${{ !inputs.priority-order || (always() && !cancelled()) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - run: echo "Wave 2 (macOS + Linux Flutter) finished; starting wave 3."
+
+  gate-batch-3:
+    needs: [gate-batch-2, build-for-windows-sciter, build-rustdesk-linux-sciter]
+    if: ${{ !inputs.priority-order || (always() && !cancelled()) }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - run: echo "Wave 3 (Windows/Linux Sciter) finished; starting wave 4."
 
   generate-bridge:
     needs: [validate-update-metadata-keys]
@@ -704,7 +740,7 @@ jobs:
   # The fallback for the flutter version, we use Sciter for 32bit Windows.
   build-for-windows-sciter:
     name: ${{ matrix.job.target }} (${{ matrix.job.os }})
-    needs: [validate-update-metadata-keys]
+    needs: [validate-update-metadata-keys, gate-batch-2]
     runs-on: ${{ matrix.job.os }}
     # Temporarily disable this action due to additional test is needed.
     # if: false
@@ -945,7 +981,7 @@ jobs:
     if: ${{ inputs.upload-artifact }}
     name: build rustdesk ios ipa
     runs-on: ${{ matrix.job.os }}
-    needs: [generate-bridge]
+    needs: [generate-bridge, gate-batch-3]
     strategy:
       fail-fast: false
       matrix:
@@ -1067,7 +1103,7 @@ jobs:
   build-for-macOS:
     name: ${{ matrix.job.target }}
     runs-on: ${{ matrix.job.os }}
-    needs: [generate-bridge]
+    needs: [generate-bridge, gate-batch-1]
     strategy:
       fail-fast: false
       matrix:
@@ -1376,7 +1412,7 @@ jobs:
             rustdesk*-${{ matrix.job.arch }}.dmg
 
   publish-signed-update-metadata:
-    needs: [build-for-windows-flutter, build-for-windows-sciter, build-for-macOS]
+    needs: [build-for-windows-flutter, build-for-windows-sciter, build-for-macOS, gate-batch-3]
     runs-on: ubuntu-22.04
     if: ${{ inputs.upload-artifact && inputs.publish-update-metadata && github.repository == 'rustdesk/rustdesk' }}
     concurrency:
@@ -1515,6 +1551,7 @@ jobs:
       - build-for-macOS
       - build-for-windows-flutter
       - build-for-windows-sciter
+      - gate-batch-3
     runs-on: ubuntu-latest
     if: ${{ inputs.upload-artifact }}
     steps:
@@ -2111,7 +2148,7 @@ jobs:
             signed-apk/rustdesk-${{ env.VERSION }}-universal${{ env.suffix }}.apk
 
   build-rustdesk-linux:
-    needs: [generate-bridge]
+    needs: [generate-bridge, gate-batch-1]
     name: build rustdesk linux ${{ matrix.job.target }}
     runs-on: ${{ matrix.job.on }}
     strategy:
@@ -2600,7 +2637,7 @@ jobs:
   # Built only when uploading (nightly, tags), as build-rustdesk-linux builds aarch64.
   build-rustdesk-linux-riscv64:
     if: ${{ inputs.upload-artifact }}
-    needs: [generate-bridge]
+    needs: [generate-bridge, gate-batch-3]
     name: build rustdesk linux riscv64
     runs-on: ubuntu-24.04
     env:
@@ -2887,7 +2924,7 @@ jobs:
 
   build-rustdesk-linux-sciter:
     if: ${{ inputs.upload-artifact }}
-    needs: [validate-update-metadata-keys]
+    needs: [validate-update-metadata-keys, gate-batch-2]
     runs-on: ${{ matrix.job.on }}
     name: build-rustdesk-linux-sciter ${{ matrix.job.target }}
     strategy:
@@ -3234,6 +3271,7 @@ jobs:
     needs:
       - build-rustdesk-linux
       - build-rustdesk-linux-sciter
+      - gate-batch-3
     runs-on: ${{ matrix.job.on }}
     if: ${{ inputs.upload-artifact }}
     strategy:
