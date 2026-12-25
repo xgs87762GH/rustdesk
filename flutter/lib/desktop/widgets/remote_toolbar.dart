@@ -1376,6 +1376,10 @@ Widget _menuTile(
 /// A tile either runs an action directly or opens one short panel; there is
 /// no deeper nested menu. Every tile shows its current value, so the session
 /// state is visible at a glance without opening anything.
+/// Gap between the floating toolbar's bottom edge and the control center
+/// panel, so the panel hangs cleanly from the toolbar instead of overlapping it.
+const double _kControlCenterMenuGap = 8;
+
 class _ControlCenterMenu extends StatelessWidget {
   final String id;
   final FFI ffi;
@@ -1403,6 +1407,12 @@ class _ControlCenterMenu extends StatelessWidget {
       menuStyle: _ToolbarTheme.defaultMenuStyle(context).copyWith(
         padding: MaterialStateProperty.all(const EdgeInsets.all(8)),
       ),
+      // Hang the panel just below the floating toolbar's bottom edge instead
+      // of anchoring it to the button box: the button sits inside the
+      // toolbar's vertical margin and border, so the default anchor would
+      // cover the toolbar's bottom edge and clip the buttons.
+      alignmentOffset: const Offset(
+          0, _ToolbarTheme.buttonVMargin + 1 + _kControlCenterMenuGap),
       menuChildrenGetter: (_) => [
         _ControlCenterPanel(
           id: id,
@@ -4577,6 +4587,7 @@ class _IconSubmenuButton extends StatefulWidget {
   final MenuStyle? menuStyle;
   final FFI? ffi;
   final double? width;
+  final Offset? alignmentOffset;
 
   _IconSubmenuButton({
     Key? key,
@@ -4589,6 +4600,7 @@ class _IconSubmenuButton extends StatefulWidget {
     this.ffi,
     this.menuStyle,
     this.width,
+    this.alignmentOffset,
   }) : super(key: key);
 
   @override
@@ -4620,6 +4632,7 @@ class _IconSubmenuButtonState extends State<_IconSubmenuButton> {
             menuStyle:
                 widget.menuStyle ?? _ToolbarTheme.defaultMenuStyle(context),
             style: _ToolbarTheme.defaultMenuButtonStyle,
+            alignmentOffset: widget.alignmentOffset,
             onHover: (value) => setState(() {
                   hover = value;
                 }),
