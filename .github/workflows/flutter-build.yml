@@ -2889,9 +2889,10 @@ jobs:
     if: ${{ inputs.upload-artifact }}
     needs: [validate-update-metadata-keys]
     runs-on: ${{ matrix.job.on }}
-    # The armv7 build is fully emulated; a healthy run takes ~1h20m (v1.5.5-4),
-    # so fail at 2.5h instead of sitting on GitHub's 6h job limit.
-    timeout-minutes: 150
+    # The armv7 build is fully emulated: CMake+vcpkg+cargo all compile under
+    # qemu, so a healthy run needs ~2h-2h30m. Fail at 5h instead of sitting on
+    # GitHub's 6h job limit.
+    timeout-minutes: 300
     name: build-rustdesk-linux-sciter ${{ matrix.job.target }}
     strategy:
       fail-fast: false
@@ -3069,8 +3070,15 @@ jobs:
               [ "$(git -C /tmp/cmake rev-parse HEAD)" = "${CMAKE_COMMIT:?no pinned CMake commit for this version}" ] || exit 1
               echo "[stage] cmake bootstrap start $(date -u +%FT%TZ)"
               pushd /tmp/cmake
-              ./bootstrap --generator='Unix Makefiles' "--prefix=/opt/cmake-${{ env.SCITER_ARMV7_CMAKE_VERSION }}-linux-armhf"
+              # --parallel lets the serial bootstrap phase use all cores, and
+              # BUILD_TESTING=OFF skips the CMake test binaries, which are the
+              # bulk of the second (make install) phase under qemu.
+              ./bootstrap --generator='Unix Makefiles' --parallel="$(nproc)" \
+                "--prefix=/opt/cmake-${{ env.SCITER_ARMV7_CMAKE_VERSION }}-linux-armhf" \
+                -- -DBUILD_TESTING=OFF
+              echo "[stage] cmake bootstrap done $(date -u +%FT%TZ)"
               make -j"$(nproc)" install
+              echo "[stage] cmake install done $(date -u +%FT%TZ)"
               popd
               rm -rf /tmp/cmake
               export PATH="/opt/cmake-${{ env.SCITER_ARMV7_CMAKE_VERSION }}-linux-armhf/bin:$PATH"
