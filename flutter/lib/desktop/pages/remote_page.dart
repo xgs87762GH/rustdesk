@@ -777,6 +777,24 @@ class _RemotePageState extends State<RemotePage>
               // The floating toolbar has been removed; all of its functions
               // live in the window title bar's control center.
               _ffi.ffiModel.pi.isSet.isFalse ? emptyOverlay() : Offstage(),
+              // Fullscreen (方案 C): the title bar is hidden, so a draggable
+              // mini control-center button floats at the top-right.
+              Obx(() {
+                final show = stateGlobal.fullscreen.isTrue &&
+                    !_ffi.inputModel.relativeMouseMode.value;
+                if (!show) return const SizedBox.shrink();
+                return FullscreenControlCenterEntry(
+                  id: widget.id,
+                  ffi: _ffi,
+                  setFullscreen: (v) => stateGlobal.setFullscreen(v),
+                  onDisconnect: () async {
+                    if (await showConnEndAuditDialogCloseCanceled(ffi: _ffi)) {
+                      return;
+                    }
+                    closeConnection(id: widget.id);
+                  },
+                );
+              }),
             ],
           ),
         ],

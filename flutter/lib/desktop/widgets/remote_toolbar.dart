@@ -1405,51 +1405,51 @@ MenuStyle _controlCenterPanelStyle(BuildContext context) {
 /// (prototype A3: 控制中心 button on the right, next to the window buttons).
 /// Clicking it opens the A3 panel below the title bar, right-aligned with the
 /// button, so the popup hangs from the top-right edge of the window.
-class ControlCenterTitleButton extends StatefulWidget {
+/// Shared control-center entry: owns the [MenuAnchor] + A3 panel and opens the
+/// panel at the position returned by [panelPosition] (relative to the button's
+/// top-left corner). The window title bar button and the fullscreen floating
+/// button differ only in their visuals and anchor position.
+class ControlCenterEntry extends StatefulWidget {
   final String id;
   final FFI ffi;
   final Function(bool) setFullscreen;
   final VoidCallback? onDisconnect;
 
-  const ControlCenterTitleButton({
+  /// Panel position relative to the button's top-left corner, in logical px.
+  final Offset Function(BuildContext context, GlobalKey buttonKey)
+      panelPosition;
+
+  /// Builds the button visuals for the current hover/open state.
+  final Widget Function(BuildContext context,
+      {required bool hover, required bool open}) buttonBuilder;
+
+  /// Optional drag support (used by the fullscreen floating button).
+  final GestureDragStartCallback? onPanStart;
+  final GestureDragUpdateCallback? onPanUpdate;
+  final GestureDragEndCallback? onPanEnd;
+
+  const ControlCenterEntry({
     Key? key,
     required this.id,
     required this.ffi,
     required this.setFullscreen,
+    required this.panelPosition,
+    required this.buttonBuilder,
     this.onDisconnect,
+    this.onPanStart,
+    this.onPanUpdate,
+    this.onPanEnd,
   }) : super(key: key);
 
   @override
-  State<ControlCenterTitleButton> createState() =>
-      _ControlCenterTitleButtonState();
+  State<ControlCenterEntry> createState() => _ControlCenterEntryState();
 }
 
-class _ControlCenterTitleButtonState extends State<ControlCenterTitleButton> {
+class _ControlCenterEntryState extends State<ControlCenterEntry> {
   final MenuController _controller = MenuController();
   final GlobalKey _buttonKey = GlobalKey();
   bool _hover = false;
   bool _open = false;
-
-  /// Position of the panel relative to the button's top-left corner: top edge
-  /// `_kControlCenterPanelGap` below the title bar, right edge aligned with
-  /// the button (like the prototype's popup hanging from the top bar's right
-  /// side).
-  Offset _panelPosition(BuildContext context) {
-    final panelWidth = _controlCenterPanelWidth(context);
-    final box = _buttonKey.currentContext?.findRenderObject() as RenderBox?;
-    if (box == null || !box.hasSize) {
-      return const Offset(
-          0, kDesktopRemoteTabBarHeight + _kControlCenterPanelGap);
-    }
-    final topLeft = box.localToGlobal(Offset.zero);
-    final center = box.localToGlobal(box.size.center(Offset.zero));
-    // The button is vertically centered in the tab bar.
-    final barBottom = center.dy + kDesktopRemoteTabBarHeight / 2;
-    return Offset(
-      box.size.width - panelWidth,
-      (barBottom + _kControlCenterPanelGap) - topLeft.dy,
-    );
-  }
 
   void _setOpen(bool value) {
     if (!mounted || _open == value) return;
@@ -1469,18 +1469,11 @@ class _ControlCenterTitleButtonState extends State<ControlCenterTitleButton> {
       return;
     }
     _menuDismissCallback(widget.ffi);
-    _controller.open(position: _panelPosition(context));
+    _controller.open(position: widget.panelPosition(context, _buttonKey));
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final dark = theme.brightness == Brightness.dark;
-    final foreground = dark ? Colors.white : const Color(0xFF1F2329);
-    final hoverColor =
-        dark ? Colors.white.withOpacity(0.08) : const Color(0x140F172A);
-    final openColor =
-        dark ? Colors.white.withOpacity(0.14) : const Color(0x1F0F172A);
     return MenuAnchor(
       controller: _controller,
       style: _controlCenterPanelStyle(context),
@@ -1498,56 +1491,295 @@ class _ControlCenterTitleButtonState extends State<ControlCenterTitleButton> {
         ),
       ],
       builder: (context, controller, child) {
-        return Padding(
-          padding: const EdgeInsets.only(right: 4),
-          child: Tooltip(
-            message: translate('Control Center'),
-            waitDuration: const Duration(seconds: 1),
-            child: MouseRegion(
-              cursor: SystemMouseCursors.click,
-              onEnter: (_) => setState(() => _hover = true),
-              onExit: (_) => setState(() => _hover = false),
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: _toggleMenu,
-                child: Container(
-                  key: _buttonKey,
-                  height: 24,
-                  padding: const EdgeInsets.symmetric(horizontal: 7),
-                  decoration: BoxDecoration(
-                    color: _open
-                        ? openColor
-                        : (_hover ? hoverColor : Colors.transparent),
-                    borderRadius: BorderRadius.circular(7),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      SvgPicture.asset(
-                        'assets/control_center.svg',
-                        width: 16,
-                        height: 16,
-                        colorFilter:
-                            ColorFilter.mode(foreground, BlendMode.srcIn),
-                      ),
-                      const SizedBox(width: 5),
-                      Text(
-                        translate('Control Center'),
-                        style: TextStyle(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          height: 1.2,
-                          color: foreground,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
+        return MouseRegion(
+          cursor: SystemMouseCursors.click,
+          onEnter: (_) => setState(() => _hover = true),
+          onExit: (_) => setState(() => _hover = false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _toggleMenu,
+            onPanStart: widget.onPanStart == null
+                ? null
+                : (details) {
+                    if (_controller.isOpen) _controller.close();
+                    widget.onPanStart!(details);
+                  },
+            onPanUpdate: widget.onPanUpdate,
+            onPanEnd: widget.onPanEnd,
+            child: KeyedSubtree(
+              key: _buttonKey,
+              child:
+                  widget.buttonBuilder(context, hover: _hover, open: _open),
             ),
           ),
         );
       },
+    );
+  }
+}
+
+/// UU-style control center entry that lives in the window's top title bar
+/// (prototype A3: 控制中心 button on the right, next to the window buttons).
+/// Clicking it opens the A3 panel below the title bar, right-aligned with the
+/// button, so the popup hangs from the top-right edge of the window.
+class ControlCenterTitleButton extends StatelessWidget {
+  final String id;
+  final FFI ffi;
+  final Function(bool) setFullscreen;
+  final VoidCallback? onDisconnect;
+
+  const ControlCenterTitleButton({
+    Key? key,
+    required this.id,
+    required this.ffi,
+    required this.setFullscreen,
+    this.onDisconnect,
+  }) : super(key: key);
+
+  /// Panel hangs below the title bar, right-aligned with the button.
+  Offset _panelPosition(BuildContext context, GlobalKey buttonKey) {
+    final panelWidth = _controlCenterPanelWidth(context);
+    final box = buttonKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) {
+      return const Offset(
+          0, kDesktopRemoteTabBarHeight + _kControlCenterPanelGap);
+    }
+    final topLeft = box.localToGlobal(Offset.zero);
+    final center = box.localToGlobal(box.size.center(Offset.zero));
+    // The button is vertically centered in the tab bar.
+    final barBottom = center.dy + kDesktopRemoteTabBarHeight / 2;
+    return Offset(
+      box.size.width - panelWidth,
+      (barBottom + _kControlCenterPanelGap) - topLeft.dy,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 4),
+      child: Tooltip(
+        message: translate('Control Center'),
+        waitDuration: const Duration(seconds: 1),
+        child: ControlCenterEntry(
+          id: id,
+          ffi: ffi,
+          setFullscreen: setFullscreen,
+          onDisconnect: onDisconnect,
+          panelPosition: _panelPosition,
+          buttonBuilder: _buildButton,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildButton(BuildContext context,
+      {required bool hover, required bool open}) {
+    final theme = Theme.of(context);
+    final dark = theme.brightness == Brightness.dark;
+    final foreground = dark ? Colors.white : const Color(0xFF1F2329);
+    final hoverColor =
+        dark ? Colors.white.withOpacity(0.08) : const Color(0x140F172A);
+    final openColor =
+        dark ? Colors.white.withOpacity(0.14) : const Color(0x1F0F172A);
+    return Container(
+      height: 24,
+      padding: const EdgeInsets.symmetric(horizontal: 7),
+      decoration: BoxDecoration(
+        color: open ? openColor : (hover ? hoverColor : Colors.transparent),
+        borderRadius: BorderRadius.circular(7),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SvgPicture.asset(
+            'assets/control_center.svg',
+            width: 16,
+            height: 16,
+            colorFilter: ColorFilter.mode(foreground, BlendMode.srcIn),
+          ),
+          const SizedBox(width: 5),
+          Text(
+            translate('Control Center'),
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              height: 1.2,
+              color: foreground,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Fullscreen floating control center (方案 C · 常驻迷你圆按钮): a draggable
+/// 38px round button pinned at the top-right by default. The fullscreen window
+/// hides the title bar, so this is the only in-UI way to reach the control
+/// center (and the exit-fullscreen tile) while fullscreen.
+class FullscreenControlCenterEntry extends StatefulWidget {
+  final String id;
+  final FFI ffi;
+  final Function(bool) setFullscreen;
+  final VoidCallback? onDisconnect;
+
+  const FullscreenControlCenterEntry({
+    Key? key,
+    required this.id,
+    required this.ffi,
+    required this.setFullscreen,
+    this.onDisconnect,
+  }) : super(key: key);
+
+  @override
+  State<FullscreenControlCenterEntry> createState() =>
+      _FullscreenControlCenterEntryState();
+}
+
+class _FullscreenControlCenterEntryState
+    extends State<FullscreenControlCenterEntry> {
+  static const double _buttonSize = 38;
+  static const double _margin = 12;
+  static const double _panelGap = 8;
+  static const String _positionOptionKey = 'fullscreen-control-center-pos';
+
+  /// Normalized position (0..1) of the button inside the movable area:
+  /// (1, 0) is the default top-right corner. Stored as "fx,fy" in the local
+  /// options so it survives across sessions and different screen sizes.
+  Offset _normalized = const Offset(1, 0);
+
+  /// Absolute top-left while dragging (normalized and persisted on release).
+  Offset? _dragPos;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPosition();
+  }
+
+  Future<void> _loadPosition() async {
+    try {
+      final raw = bind.mainGetLocalOption(key: _positionOptionKey);
+      if (raw.isEmpty) return;
+      final parts = raw.split(',');
+      if (parts.length != 2) return;
+      final fx = double.tryParse(parts[0].trim());
+      final fy = double.tryParse(parts[1].trim());
+      if (fx == null || fy == null) return;
+      if (!mounted) return;
+      setState(() {
+        _normalized = Offset(
+            fx.clamp(0.0, 1.0).toDouble(), fy.clamp(0.0, 1.0).toDouble());
+      });
+    } catch (_) {}
+  }
+
+  void _persistPosition(Offset normalized) {
+    try {
+      bind.mainSetLocalOption(
+        key: _positionOptionKey,
+        value:
+            '${normalized.dx.toStringAsFixed(4)},${normalized.dy.toStringAsFixed(4)}',
+      );
+    } catch (_) {}
+  }
+
+  Offset _positionFromNormalized(Size screen, Offset normalized) =>
+      fullscreenControlCenterPosition(screen, normalized,
+          buttonSize: _buttonSize, margin: _margin);
+
+  void _onPanStart(DragStartDetails details) {
+    final screen = MediaQuery.sizeOf(context);
+    setState(() {
+      _dragPos = _positionFromNormalized(screen, _normalized);
+    });
+  }
+
+  void _onPanUpdate(DragUpdateDetails details) {
+    final screen = MediaQuery.sizeOf(context);
+    final current = _dragPos ?? _positionFromNormalized(screen, _normalized);
+    final next = current + details.delta;
+    final maxX = math.max(_margin, screen.width - _buttonSize - _margin);
+    final maxY = math.max(_margin, screen.height - _buttonSize - _margin);
+    setState(() {
+      _dragPos = Offset(next.dx.clamp(_margin, maxX).toDouble(),
+          next.dy.clamp(_margin, maxY).toDouble());
+    });
+  }
+
+  void _onPanEnd(DragEndDetails details) {
+    final pos = _dragPos;
+    if (pos == null) return;
+    final screen = MediaQuery.sizeOf(context);
+    final normalized = fullscreenControlCenterNormalize(screen, pos,
+        buttonSize: _buttonSize, margin: _margin);
+    _persistPosition(normalized);
+    setState(() {
+      _normalized = normalized;
+      _dragPos = null;
+    });
+  }
+
+  /// Panel opens below the button, right-aligned with it; the menu layout
+  /// clamps it inside the screen when the button is dragged near an edge.
+  Offset _panelPosition(BuildContext context, GlobalKey buttonKey) {
+    final panelWidth = _controlCenterPanelWidth(context);
+    return Offset(_buttonSize - panelWidth, _buttonSize + _panelGap);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final screen = MediaQuery.sizeOf(context);
+    final pos = _dragPos ?? _positionFromNormalized(screen, _normalized);
+    return Positioned(
+      left: pos.dx,
+      top: pos.dy,
+      child: Tooltip(
+        message: translate('Control Center'),
+        waitDuration: const Duration(seconds: 1),
+        child: ControlCenterEntry(
+          id: widget.id,
+          ffi: widget.ffi,
+          setFullscreen: widget.setFullscreen,
+          onDisconnect: widget.onDisconnect,
+          panelPosition: _panelPosition,
+          onPanStart: _onPanStart,
+          onPanUpdate: _onPanUpdate,
+          onPanEnd: _onPanEnd,
+          buttonBuilder: _buildButton,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildButton(BuildContext context,
+      {required bool hover, required bool open}) {
+    final background = open
+        ? const Color(0xEB0F172A)
+        : (hover ? const Color(0xD90F172A) : const Color(0xA60F172A));
+    return Container(
+      width: _buttonSize,
+      height: _buttonSize,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: background,
+        border: Border.all(color: Colors.white.withOpacity(0.22)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x470F172A),
+            blurRadius: 16,
+            offset: Offset(0, 6),
+          ),
+        ],
+      ),
+      alignment: Alignment.center,
+      child: SvgPicture.asset(
+        'assets/control_center.svg',
+        width: 18,
+        height: 18,
+        colorFilter: const ColorFilter.mode(Colors.white, BlendMode.srcIn),
+      ),
     );
   }
 }

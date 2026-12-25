@@ -1,3 +1,5 @@
+import 'dart:ui' show Offset, Size;
+
 import 'package:flutter_hbb/desktop/widgets/control_center.dart';
 import 'package:flutter_hbb/desktop/widgets/resolution_adaptor.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -370,5 +372,26 @@ void main() {
     final keep = adaptiveStatusLabel(noRes);
     expect(keep, contains('Keep remote resolution'));
     expect(keep, contains('not changed'));
+  });
+
+  test('fullscreen floating button geometry keeps it on screen', () {
+    const screen = Size(1920, 1080);
+    // Default (1, 0) pins the button to the top-right corner.
+    expect(fullscreenControlCenterPosition(screen, const Offset(1, 0)),
+        const Offset(1920 - 38 - 12, 12));
+    // (0, 1) pins it to the bottom-left corner.
+    expect(fullscreenControlCenterPosition(screen, const Offset(0, 1)),
+        const Offset(12, 1080 - 38 - 12));
+    // Out-of-range normalized values are clamped inside the screen.
+    expect(fullscreenControlCenterPosition(screen, const Offset(2, -1)),
+        const Offset(1920 - 38 - 12, 12));
+    // Round trip: absolute -> normalized -> absolute.
+    const dropped = Offset(640, 360);
+    final normalized = fullscreenControlCenterNormalize(screen, dropped);
+    expect(fullscreenControlCenterPosition(screen, normalized), dropped);
+    // Tiny screens never produce negative offsets.
+    const tiny = Size(30, 30);
+    expect(fullscreenControlCenterPosition(tiny, const Offset(1, 0)),
+        const Offset(12, 12));
   });
 }

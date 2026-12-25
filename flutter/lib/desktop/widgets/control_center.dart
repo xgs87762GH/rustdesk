@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/widgets/resolution_adaptor.dart';
@@ -32,6 +34,55 @@ class ControlCenterTileId {
   static const screenshot = 'screenshot';
   static const record = 'record';
   static const close = 'close';
+}
+
+/// Geometry of the fullscreen floating control-center button (方案 C).
+/// The button is a fixed-size square pinned inside [margin] from the screen
+/// edges; its position is stored as a normalized (0..1) offset inside the
+/// movable area, where (1, 0) is the default top-right corner.
+const double kFullscreenControlCenterButtonSize = 38;
+const double kFullscreenControlCenterMargin = 12;
+
+double _fullscreenUsableExtent(double screenExtent, double buttonSize,
+        double margin) =>
+    math.max(0.0, screenExtent - buttonSize - margin * 2);
+
+/// Absolute top-left of the fullscreen button for [normalized] position.
+Offset fullscreenControlCenterPosition(
+  Size screen,
+  Offset normalized, {
+  double buttonSize = kFullscreenControlCenterButtonSize,
+  double margin = kFullscreenControlCenterMargin,
+}) {
+  final usableX = _fullscreenUsableExtent(screen.width, buttonSize, margin);
+  final usableY = _fullscreenUsableExtent(screen.height, buttonSize, margin);
+  final x = margin + normalized.dx * usableX;
+  final y = margin + normalized.dy * usableY;
+  final maxX = math.max(margin, screen.width - buttonSize - margin);
+  final maxY = math.max(margin, screen.height - buttonSize - margin);
+  return Offset(
+    x.clamp(margin, maxX).toDouble(),
+    y.clamp(margin, maxY).toDouble(),
+  );
+}
+
+/// Normalized (0..1) position for an absolute button top-left, clamped so the
+/// button always stays inside the screen.
+Offset fullscreenControlCenterNormalize(
+  Size screen,
+  Offset position, {
+  double buttonSize = kFullscreenControlCenterButtonSize,
+  double margin = kFullscreenControlCenterMargin,
+}) {
+  final usableX = _fullscreenUsableExtent(screen.width, buttonSize, margin);
+  final usableY = _fullscreenUsableExtent(screen.height, buttonSize, margin);
+  final fx = usableX <= 0
+      ? 1.0
+      : ((position.dx - margin) / usableX).clamp(0.0, 1.0).toDouble();
+  final fy = usableY <= 0
+      ? 0.0
+      : ((position.dy - margin) / usableY).clamp(0.0, 1.0).toDouble();
+  return Offset(fx, fy);
 }
 
 /// One icon tile inside a tab. A tile either runs an action directly or opens
