@@ -472,7 +472,7 @@ class _ViewCameraPageState extends State<ViewCameraPage>
 
     paints.add(
       Positioned(
-        top: 10,
+        bottom: 10,
         right: 10,
         child: _buildRawTouchAndPointerRegion(
             QualityMonitor(_ffi.qualityMonitorModel), null, null),
