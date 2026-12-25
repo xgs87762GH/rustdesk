@@ -173,8 +173,13 @@ fn setup(
         }
     };
 
+    // Read the embedded build timestamp even when clearing. `clear` used to
+    // short-circuit the read, so an install run (clear = true) wrote
+    // `timestamp = 0`; every later run then treated the extraction as matching
+    // and the stale-file wipe never ran again.
     let mut ts = 0;
-    if clear || !is_timestamp_matches(&dir, &mut ts) {
+    let timestamp_matches = is_timestamp_matches(&dir, &mut ts);
+    if clear || !timestamp_matches {
         #[cfg(windows)]
         if _args.is_empty() {
             *_ui = true;

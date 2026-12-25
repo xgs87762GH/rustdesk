@@ -1323,6 +1323,57 @@ class _MonitorMenu extends StatelessWidget {
 /// Fixed width reserved for shortcut hints so all control-menu rows align.
 const double _kControlMenuHintWidth = 120;
 
+/// Two-line menu row: a self-explanatory title with a smaller description
+/// underneath (and an optional shortcut hint), so control-center buttons can
+/// be understood without prior knowledge of RustDesk's terminology.
+Widget _menuTile(
+  BuildContext context,
+  String title, {
+  String? description,
+  bool danger = false,
+  String? trailingHint,
+}) {
+  final theme = Theme.of(context);
+  final titleStyle = theme.textTheme.bodyMedium?.copyWith(
+    color: danger ? Colors.red : null,
+    fontWeight: FontWeight.w500,
+  );
+  final desc = description == null ? null : translate(description);
+  return ConstrainedBox(
+    constraints: const BoxConstraints(maxWidth: 330),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(child: Text(translate(title), style: titleStyle)),
+            if (trailingHint != null) ...[
+              const SizedBox(width: 16),
+              Text(
+                trailingHint,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: theme.hintColor),
+              ),
+            ],
+          ],
+        ),
+        if (desc != null && desc.isNotEmpty) ...[
+          const SizedBox(height: 2),
+          Text(
+            desc,
+            style: theme.textTheme.bodySmall
+                ?.copyWith(color: theme.hintColor, height: 1.25),
+          ),
+        ],
+      ],
+    ),
+  );
+}
+
 /// UU-style 控制中心: a flat, predictable list of session actions opened from a
 /// single toolbar button. The adaptive resolution settings live inside it
 /// under "Window & adaptive", which is the entry users look for.
@@ -1373,11 +1424,47 @@ class _ControlCenterMenu extends StatelessWidget {
           children: [
             Icon(e.icon, size: 16, color: e.danger ? Colors.red : null),
             const SizedBox(width: 8),
-            Flexible(child: Text(e.label)),
+            Flexible(
+              child: _menuTile(
+                context,
+                e.label,
+                description: e.description,
+                danger: e.danger,
+                trailingHint: e.shortcut,
+              ),
+            ),
           ],
         );
+        if (e.id == 'quality') {
+          // The quality choices are fetched asynchronously (custom bitrate
+          // etc.), same list as the Image Quality entry in the display menu.
+          // The control-center row itself becomes the submenu button once the
+          // list is available, so there is no duplicate "Image Quality" level.
+          return FutureBuilder<List<TRadioMenu<String>>>(
+            future: toolbarImageQuality(context, id, ffi),
+            builder: (context, snapshot) {
+              final items = snapshot.data;
+              if (items == null) {
+                return MenuButton(child: child, onPressed: null, ffi: ffi);
+              }
+              return _SubmenuButton(
+                ffi: ffi,
+                child: child,
+                menuChildren: items
+                    .map((e) => RdoMenuButton<String>(
+                          value: e.value,
+                          groupValue: e.groupValue,
+                          onChanged: e.onChanged,
+                          child: e.child,
+                          ffi: ffi,
+                        ))
+                    .toList(),
+              );
+            },
+          );
+        }
         if (e.hasSubmenu) {
-          final subChildren = _submenuFor(e);
+          final subChildren = _submenuFor(context, e);
           if (subChildren == null) {
             return MenuButton(
               child: child,
@@ -1400,7 +1487,7 @@ class _ControlCenterMenu extends StatelessWidget {
     );
   }
 
-  List<Widget>? _submenuFor(ControlCenterEntry entry) {
+  List<Widget>? _submenuFor(BuildContext context, ControlCenterEntry entry) {
     switch (entry.id) {
       case 'window_adaptive':
         final resolutions = _ResolutionsMenu(
@@ -1420,7 +1507,12 @@ class _ControlCenterMenu extends StatelessWidget {
             MenuButton(
               ffi: ffi,
               onPressed: () {},
-              child: Text(translate('Keep remote resolution')),
+              child: _menuTile(
+                context,
+                'Keep remote resolution',
+                description:
+                    'This session cannot change the controlled PC\'s resolution',
+              ),
             ),
           ];
         }
@@ -1437,11 +1529,34 @@ class _ControlCenterMenu extends StatelessWidget {
       case 'fullscreen':
         setFullscreen(!stateGlobal.fullscreen.isTrue);
         break;
+      case 'next_display':
+        _switchToNextDisplay();
+        break;
       case 'close':
         onDisconnect?.call();
         break;
       default:
         break;
+    }
+  }
+
+  /// Switches the session to the next monitor of the controlled PC, wrapping
+  /// around after the last one. Mirrors what tapping a monitor in the monitor
+  /// menu does.
+  void _switchToNextDisplay() {
+    final pi = ffi.ffiModel.pi;
+    final count = pi.displays.length;
+    if (count <= 1) return;
+    final current = CurrentDisplayState.find(id).value;
+    final next = (current >= 0 && current < count) ? (current + 1) % count : 0;
+    if (next == current) return;
+    final asIndividualWindows = pi.isSupportMultiDisplay &&
+        bind.sessionGetDisplaysAsIndividualWindows(sessionId: ffi.sessionId) ==
+            'Y';
+    if (asIndividualWindows) {
+      openMonitorInNewTabOrWindow(next, ffi.id, pi);
+    } else {
+      openMonitorInTheSameTab(next, ffi, pi, updateCursorPos: true);
     }
   }
 }
@@ -2424,50 +2539,50 @@ class _ResolutionsMenuState extends State<_ResolutionsMenu> {
         (isVirtualDisplay || resolutions.isNotEmpty);
     if (!visible) return Offstage();
     _setGroupValue();
-    final autoMode = _groupValue == _kFollowLocalValue ||
-        _groupValue == _kFollowScreenValue;
+    final followScreen = _groupValue == _kFollowScreenValue;
+    final canRestore = widget.ffi.pendingRemoteResolutionRestore() != null;
     return _SubmenuButton(
       ffi: widget.ffi,
       menuChildren: <Widget>[
-        _fitStatusTile(),
+        _fitStatusTile(context),
         Divider(),
-        // UU-style adaptive modes: follow local window / follow local screen,
-        // keep remote resolution, or pick a fixed resolution below.
-        RdoMenuButton<String>(
-          value: _kFollowLocalValue,
-          groupValue: _groupValue,
-          onChanged: _onModeChanged,
-          closeOnActivate: false,
-          ffi: widget.ffi,
-          child: Text(translate('Follow local window')),
-        ),
-        RdoMenuButton<String>(
-          value: _kFollowScreenValue,
-          groupValue: _groupValue,
-          onChanged: _onModeChanged,
-          closeOnActivate: false,
-          ffi: widget.ffi,
-          child: Text(translate('Follow local screen')),
-        ),
-        RdoMenuButton<String>(
-          value: _kKeepRemoteValue,
-          groupValue: _groupValue,
-          onChanged: _onModeChanged,
-          closeOnActivate: false,
-          ffi: widget.ffi,
-          child: Text(translate('Keep remote resolution')),
-        ),
-        Divider(),
-        if (autoMode)
+        // Adaptive modes, each with a plain-language description of what it
+        // does to the controlled PC.
+        ...kAdaptiveModeOptions.map((o) => RdoMenuButton<String>(
+              value: o.value,
+              groupValue: _groupValue,
+              onChanged: _onModeChanged,
+              closeOnActivate: false,
+              ffi: widget.ffi,
+              child: _menuTile(context, o.title, description: o.description),
+            )),
+        if (canRestore) ...[
+          Divider(),
+          MenuButton(
+            ffi: widget.ffi,
+            onPressed: () => widget.ffi.restoreRemoteResolution(),
+            child: _menuTile(
+              context,
+              'Restore original resolution',
+              description:
+                  'Put the controlled PC back to its original display resolution now',
+            ),
+          ),
+        ],
+        if (followScreen) ...[
+          Divider(),
           MenuButton(
             ffi: widget.ffi,
             onPressed: () => ResolutionAutoFit.find(widget.id)
                 ?.applyAutoFit(force: true),
-            child: Text(translate(_groupValue == _kFollowLocalValue
-                ? 'Fit to local window'
-                : 'Fit now')),
+            child: _menuTile(
+              context,
+              'Fit now',
+              description: 'Apply the screen match right now',
+            ),
           ),
-        _fitTriggerMenu(),
+          _fitTriggerMenu(context),
+        ],
         if (isVirtualDisplay || resolutions.length > 1) Divider(),
         if (isVirtualDisplay) _customResolutionMenuButton(context, true),
         ..._supportedResolutionMenuButtons(),
@@ -2476,49 +2591,70 @@ class _ResolutionsMenuState extends State<_ResolutionsMenu> {
     );
   }
 
-  /// Shows the current adaptive mode and the last applied resolution so the
-  /// result of auto-fit is visible instead of being a black box.
-  Widget _fitStatusTile() {
+  /// Shows the active adaptive mode, what it does to the controlled PC and
+  /// the resolution that will be restored on disconnect, so the result is
+  /// never a black box.
+  Widget _fitStatusTile(BuildContext context) {
     final adaptor = ResolutionAutoFit.find(widget.id);
-    String modeLabel(String mode) {
-      switch (mode) {
-        case ResolutionFitMode.followLocal:
-          return translate('Follow local window');
-        case ResolutionFitMode.followScreen:
-          return translate('Follow local screen');
-        case ResolutionFitMode.keepRemote:
-          return translate('Keep remote resolution');
-        default:
-          return translate('resolution_custom_tip');
-      }
-    }
-
+    final display = pi.tryGetDisplayIfNotAllDisplay();
+    final hasOriginal = display != null &&
+        display.isOriginalResolutionSet &&
+        !display.isVirtualDisplayResolution;
+    final origW = hasOriginal ? display.originalWidth : null;
+    final origH = hasOriginal ? display.originalHeight : null;
     return ValueListenableBuilder<ResolutionFitState>(
       valueListenable: adaptor?.state ??
           ValueNotifier(const ResolutionFitState(
               mode: ResolutionFitMode.followLocal,
               trigger: ResolutionFitTrigger.realtime)),
       builder: (context, fit, _) {
+        final theme = Theme.of(context);
         final applied = fit.appliedLabel;
-        final status = applied == null
-            ? modeLabel(fit.mode)
-            : '${modeLabel(fit.mode)} · $applied';
-        return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        final title = translate(adaptiveModeTitle(fit.mode));
+        final effect = translate(adaptiveEffectText(fit));
+        final changesRemote = fit.mode == ResolutionFitMode.followScreen ||
+            fit.mode == ResolutionFitMode.fixed;
+        final titleText = applied == null
+            ? title
+            : fit.mode == ResolutionFitMode.followLocal
+                ? '$title · ${translate('Local view')} $applied'
+                : '$title · $applied';
+        return Container(
+          width: 330,
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Icon(Icons.auto_fix_high,
-                  size: 15, color: Theme.of(context).colorScheme.primary),
+                  size: 15, color: theme.colorScheme.primary),
               const SizedBox(width: 6),
               Expanded(
-                child: Text(
-                  status,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context).colorScheme.primary,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      titleText,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.primary,
                         fontWeight: FontWeight.w600,
                       ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      effect,
+                      style: theme.textTheme.bodySmall
+                          ?.copyWith(color: theme.hintColor, height: 1.25),
+                    ),
+                    if (changesRemote && origW != null && origH != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        '${translate('Original resolution')}: $origW×$origH',
+                        style: theme.textTheme.bodySmall
+                            ?.copyWith(color: theme.hintColor),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ],
@@ -2530,7 +2666,7 @@ class _ResolutionsMenuState extends State<_ResolutionsMenu> {
 
   /// When an automatic fit mode is active, control how aggressively the peer
   /// resolution tracks local window changes.
-  Widget _fitTriggerMenu() {
+  Widget _fitTriggerMenu(BuildContext context) {
     final trigger = resolutionFitTrigger();
     return _SubmenuButton(
       ffi: widget.ffi,
@@ -2572,7 +2708,11 @@ class _ResolutionsMenuState extends State<_ResolutionsMenu> {
           child: Text(translate('Fit trigger manual')),
         ),
       ],
-      child: Text(translate('Fit trigger')),
+      child: _menuTile(
+        context,
+        'Fit trigger',
+        description: 'When the screen match is applied automatically',
+      ),
     );
   }
 

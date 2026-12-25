@@ -310,6 +310,9 @@ class ResolutionAutoFit with WidgetsBindingObserver {
   /// "Fit now", bypassing the trigger and throttle checks.
   Future<void> applyAutoFit({bool force = false}) async {
     if (!_started || _applying) return;
+    // A session that is closing must not resize the peer again while the
+    // original resolution is being restored.
+    if (ffi.closed || ffi.id.isEmpty) return;
     final mode = resolutionFitMode();
     // Local fit never changes the remote resolution.
     if (!_changesRemoteResolution(mode)) {

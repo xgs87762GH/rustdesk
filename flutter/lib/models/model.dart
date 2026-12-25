@@ -4417,9 +4417,69 @@ class FFI {
         sessionId: sessionId, code: code, trustThisDevice: trustThisDevice);
   }
 
+  /// Resolution the controlled display should be restored to, or null when it
+  /// is already at its original mode (or cannot be restored).
+  ///
+  /// Adaptive fit ("match local screen") and manual resolution picks change
+  /// the peer's display mode. The peer keeps reporting the pre-change size as
+  /// `original_resolution`, so the original mode can be put back on disconnect.
+  Resolution? pendingRemoteResolutionRestore() {
+    final display = ffiModel.pi.tryGetDisplayIfNotAllDisplay();
+    if (display == null) return null;
+    final scale = ffiModel.pi.scaleOfDisplay(ffiModel.pi.currentDisplay);
+    final s = scale > 0 ? scale : 1.0;
+    final rect = ffiModel.rect;
+    final curW =
+        ((rect != null ? rect.width : display.width.toDouble()) / s).round();
+    final curH =
+        ((rect != null ? rect.height : display.height.toDouble()) / s).round();
+    return resolutionToRestore(
+      currentWidth: curW,
+      currentHeight: curH,
+      originalWidth: display.originalWidth,
+      originalHeight: display.originalHeight,
+      originalSet: display.isOriginalResolutionSet,
+      isVirtualDisplay: display.isVirtualDisplayResolution,
+    );
+  }
+
+  /// Puts the controlled machine back to its original display resolution and
+  /// waits (bounded) for the peer to confirm the change.
+  ///
+  /// Called before the session is closed so adaptive fit never leaves the peer
+  /// resized. Waiting for the peer's display update also clears the custom
+  /// resolution persisted for the next connection.
+  Future<void> restoreRemoteResolution({
+    Duration timeout = const Duration(milliseconds: 1600),
+  }) async {
+    if (connType != ConnType.defaultConn) return;
+    if (!ffiModel.pi.isSet.value) return;
+    try {
+      final target = pendingRemoteResolutionRestore();
+      if (target == null) return;
+      await bind.sessionChangeResolution(
+        sessionId: sessionId,
+        display: ffiModel.pi.currentDisplay,
+        width: target.width,
+        height: target.height,
+      );
+      final deadline = DateTime.now().add(timeout);
+      while (DateTime.now().isBefore(deadline)) {
+        await Future.delayed(const Duration(milliseconds: 80));
+        if (pendingRemoteResolutionRestore() == null) break;
+      }
+    } catch (e) {
+      debugPrint('restore remote resolution failed: $e');
+    }
+  }
+
   /// Close the remote session.
   Future<void> close({bool closeSession = true}) async {
     closed = true;
+    if (closeSession) {
+      // Put the controlled display back before the link goes away.
+      await restoreRemoteResolution();
+    }
     if (isWeb) {
       platformFFI.clearVideoFrameCallback();
     }
@@ -4537,6 +4597,27 @@ class Display {
   bool get isOriginalResolution =>
       width == (originalWidth * scale).round() &&
       height == (originalHeight * scale).round();
+}
+
+/// Pure decision for "which resolution should the controlled display be put
+/// back to when the session ends". Returns null when nothing has to be
+/// restored: the display is already at its original mode, it is a virtual
+/// display (which starts from 0×0), or the peer did not report an original.
+Resolution? resolutionToRestore({
+  required int currentWidth,
+  required int currentHeight,
+  required int originalWidth,
+  required int originalHeight,
+  required bool originalSet,
+  required bool isVirtualDisplay,
+}) {
+  if (!originalSet || isVirtualDisplay) return null;
+  if (originalWidth <= 0 || originalHeight <= 0) return null;
+  if ((currentWidth - originalWidth).abs() <= 2 &&
+      (currentHeight - originalHeight).abs() <= 2) {
+    return null;
+  }
+  return Resolution(originalWidth, originalHeight);
 }
 
 class Resolution {
