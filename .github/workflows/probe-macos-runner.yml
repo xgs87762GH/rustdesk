@@ -1,0 +1,23 @@
+name: Probe macOS runner availability
+
+on:
+  push:
+    branches:
+      - probe/macos-runner
+
+permissions:
+  contents: read
+
+jobs:
+  macos-15:
+    runs-on: macos-15
+    steps:
+      - run: uname -m; sw_vers
+  macos-26:
+    runs-on: macos-26
+    steps:
+      - run: uname -m; sw_vers
+  macos-latest:
+    runs-on: macos-latest
+    steps:
+      - run: uname -m; sw_vers
