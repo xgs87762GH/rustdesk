@@ -2985,12 +2985,27 @@ jobs:
           set -euo pipefail
           sudo apt-get update -q -y
           sudo apt-get install -qq -y qemu-user-static
+          /usr/bin/qemu-arm-static --version | head -n 1
+          if [ ! -e /proc/sys/fs/binfmt_misc/register ]; then
+            sudo mount -t binfmt_misc binfmt_misc /proc/sys/fs/binfmt_misc || true
+          fi
+          # Ubuntu 22.04 ships the qemu-* registrations as /usr/lib/binfmt.d/*.conf
+          # and applies them at boot via systemd-binfmt, so apply them now.
           if [ ! -f /proc/sys/fs/binfmt_misc/qemu-arm ]; then
-            sudo update-binfmts --import qemu-arm || sudo update-binfmts --enable qemu-arm || true
+            sudo systemctl restart systemd-binfmt.service || true
+          fi
+          if [ ! -f /proc/sys/fs/binfmt_misc/qemu-arm ] && [ -f /usr/lib/binfmt.d/qemu-arm.conf ]; then
+            echo "registering qemu-arm from /usr/lib/binfmt.d/qemu-arm.conf"
+            sudo sh -c 'cat /usr/lib/binfmt.d/qemu-arm.conf > /proc/sys/fs/binfmt_misc/register' || true
+          fi
+          if [ ! -f /proc/sys/fs/binfmt_misc/qemu-arm ]; then
+            echo "binfmt.d / binfmts contents:"
+            ls -l /usr/lib/binfmt.d/ /usr/share/binfmts/ 2>&1 || true
+            echo "registering qemu-arm explicitly"
+            printf ':qemu-arm:M::\x7fELF\x01\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x28\x00:\xff\xff\xff\xff\xff\xff\xff\x00\xff\xff\xff\xff\xff\xff\xff\xff\xfe\xff\xff\xff:/usr/bin/qemu-arm-static:F\n' | sudo tee /proc/sys/fs/binfmt_misc/register > /dev/null || true
           fi
           test -f /proc/sys/fs/binfmt_misc/qemu-arm
           cat /proc/sys/fs/binfmt_misc/qemu-arm
-          /usr/bin/qemu-arm-static --version | head -n 1
 
       - uses: rustdesk-org/run-on-arch-action@d3fcfbb632b84cf7f6bc772bfaaa2c2f4f8789a8 # no release tag; commit 2026-05-26
         name: Build rustdesk sciter binary for ${{ matrix.job.arch }}
