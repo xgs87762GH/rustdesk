@@ -2889,6 +2889,9 @@ jobs:
     if: ${{ inputs.upload-artifact }}
     needs: [validate-update-metadata-keys]
     runs-on: ${{ matrix.job.on }}
+    # The armv7 build is fully emulated; a healthy run takes ~1h20m (v1.5.5-4),
+    # so fail at 2.5h instead of sitting on GitHub's 6h job limit.
+    timeout-minutes: 150
     name: build-rustdesk-linux-sciter ${{ matrix.job.target }}
     strategy:
       fail-fast: false
@@ -2967,22 +2970,27 @@ jobs:
       # arm/v7 image is started on an arm64 runner. Register binfmt here,
       # outside the action's error handling, for armv7 builds only.
       #
-      # Use docker/setup-qemu-action rather than the multiarch/qemu-user-static
-      # image: the latter is amd64-only, so on an arm64 runner `docker run
-      # --privileged` fails before it can register anything (seen on v1.5.5-6).
-      - uses: docker/setup-qemu-action@c7c53464625b32c7a7e944ae62b3e17d2b600130 # v3
-        if: matrix.job.arch == 'armv7'
-        with:
-          platforms: arm
-          cache-image: false
-
-      - name: Verify qemu arm binfmt
+      # Do NOT switch this to docker/setup-qemu-action: it registers
+      # tonistiigi/binfmt (qemu 10.2.3) with the F flag, so the kernel keeps
+      # using that binary even after the action's apt-get replaces
+      # /usr/bin/qemu-arm-static. In v1.5.5-8/-9 that combination ran the
+      # emulated build ~10x slower (cmake bootstrap 3h28m vs 17m, cargo still
+      # unfinished after 1h40m) and both runs hit the 6h job limit. Ubuntu's
+      # qemu-user-static (6.2) built the same job in 1h23m in v1.5.5-4, so
+      # install and register that one explicitly instead.
+      - name: Register arm binfmt (Ubuntu qemu-user-static)
         if: matrix.job.arch == 'armv7'
         shell: bash
         run: |
           set -euo pipefail
+          sudo apt-get update -q -y
+          sudo apt-get install -qq -y qemu-user-static
+          if [ ! -f /proc/sys/fs/binfmt_misc/qemu-arm ]; then
+            sudo update-binfmts --import qemu-arm || sudo update-binfmts --enable qemu-arm || true
+          fi
           test -f /proc/sys/fs/binfmt_misc/qemu-arm
           cat /proc/sys/fs/binfmt_misc/qemu-arm
+          /usr/bin/qemu-arm-static --version | head -n 1
 
       - uses: rustdesk-org/run-on-arch-action@d3fcfbb632b84cf7f6bc772bfaaa2c2f4f8789a8 # no release tag; commit 2026-05-26
         name: Build rustdesk sciter binary for ${{ matrix.job.arch }}
@@ -2997,6 +3005,7 @@ jobs:
             --volume "${PWD}:/workspace"
           shell: /bin/bash
           install: |
+            echo "[stage] install start $(date -u +%FT%TZ)"
             apt-get update
             apt-get install -y \
                build-essential \
@@ -3043,9 +3052,10 @@ jobs:
                 3.29.7) CMAKE_COMMIT=928571f3c25637ed7d38fb100b3966ce1e2ab51f ;;
               esac
               [ "$(git -C /tmp/cmake rev-parse HEAD)" = "${CMAKE_COMMIT:?no pinned CMake commit for this version}" ] || exit 1
+              echo "[stage] cmake bootstrap start $(date -u +%FT%TZ)"
               pushd /tmp/cmake
               ./bootstrap --generator='Unix Makefiles' "--prefix=/opt/cmake-${{ env.SCITER_ARMV7_CMAKE_VERSION }}-linux-armhf"
-              make -j1 install
+              make -j"$(nproc)" install
               popd
               rm -rf /tmp/cmake
               export PATH="/opt/cmake-${{ env.SCITER_ARMV7_CMAKE_VERSION }}-linux-armhf/bin:$PATH"
@@ -3094,6 +3104,7 @@ jobs:
             dpkg -i nasm.deb
             rm -f nasm.deb
           run: |
+            echo "[stage] run start $(date -u +%FT%TZ)"
             # disable git safe.directory
             git config --global --add safe.directory "*"
             # set python3.7 as default python3
@@ -3114,6 +3125,7 @@ jobs:
             export VCPKG_ROOT=/opt/artifacts/vcpkg
             # remove this when support higher version
             export USE_AOM_391=1
+            echo "[stage] vcpkg install start $(date -u +%FT%TZ)"
             if ! $VCPKG_ROOT/vcpkg install --triplet ${{ matrix.job.vcpkg-triplet }} --x-install-root="$VCPKG_ROOT/installed"; then
               find "${VCPKG_ROOT}/" -name "*.log" | while read -r _1; do
                 echo "$_1:"
@@ -3126,6 +3138,7 @@ jobs:
             fi
             head -n 100 "${VCPKG_ROOT}/buildtrees/ffmpeg/build-${{ matrix.job.vcpkg-triplet }}-rel-out.log" || true
             # build rustdesk
+            echo "[stage] cargo build start $(date -u +%FT%TZ)"
             python3 ./res/inline-sciter.py
             export CARGO_INCREMENTAL=0
             # armv7 is the only 32-bit target in this job that links the whole binary, and the
@@ -3138,7 +3151,8 @@ jobs:
               export CARGO_PROFILE_RELEASE_LTO=thin
               export CARGO_PROFILE_RELEASE_CODEGEN_UNITS=16
             fi
-            cargo build --locked --features inline${{ matrix.job.extra_features }} --release --bins --jobs 1
+            cargo build --locked --features inline${{ matrix.job.extra_features }} --release --bins --jobs 2
+            echo "[stage] cargo build done $(date -u +%FT%TZ)"
             # make debian package
             mkdir -p ./Release
             mv ./target/release/rustdesk ./Release/rustdesk
