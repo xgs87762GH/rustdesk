@@ -22,6 +22,7 @@ import 'package:bot_toast/bot_toast.dart';
 
 import '../../common/widgets/dialog.dart';
 import '../../models/platform_model.dart';
+import 'package:flutter_hbb/models/model.dart';
 
 class _MenuTheme {
   static const Color blueColor = MyTheme.button;
@@ -141,6 +142,7 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
           children: [
             _RelativeMouseModeHint(tabController: tabController),
             const AddButton(),
+            _ControlCenterTitleButtonHost(tabController: tabController),
           ],
         ),
         selectedBorderColor: MyTheme.accent,
@@ -562,6 +564,64 @@ class _ConnectionTabPageState extends State<ConnectionTabPage> {
 
 /// A widget that displays a hint in the tab bar when relative mouse mode is active.
 /// This helps users remember how to exit relative mouse mode.
+/// UU-style control center entry in the remote window's top title bar.
+/// Shows the "控制中心" button next to the window buttons once the selected
+/// session is connected, and wires it to the current [RemotePage]'s session.
+class _ControlCenterTitleButtonHost extends StatefulWidget {
+  final DesktopTabController tabController;
+
+  const _ControlCenterTitleButtonHost({Key? key, required this.tabController})
+      : super(key: key);
+
+  @override
+  State<_ControlCenterTitleButtonHost> createState() =>
+      _ControlCenterTitleButtonHostState();
+}
+
+class _ControlCenterTitleButtonHostState
+    extends State<_ControlCenterTitleButtonHost> {
+  bool _retryScheduled = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return Obx(() {
+      final tabs = widget.tabController.state.value.tabs;
+      if (tabs.isEmpty) return const SizedBox.shrink();
+      final tabInfo = widget.tabController.state.value.selectedTabInfo;
+      final page = tabInfo.page;
+      if (page is! RemotePage) return const SizedBox.shrink();
+      FFI? ffi;
+      try {
+        ffi = page.ffi;
+      } catch (_) {
+        // The page state is created on the first frame; retry once after it.
+        if (!_retryScheduled) {
+          _retryScheduled = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            _retryScheduled = false;
+            if (mounted) setState(() {});
+          });
+        }
+        return const SizedBox.shrink();
+      }
+      if (ffi.ffiModel.pi.isSet.isFalse) return const SizedBox.shrink();
+      final id = tabInfo.key;
+      return ControlCenterTitleButton(
+        id: id,
+        ffi: ffi,
+        setFullscreen: (v) => stateGlobal.setFullscreen(v),
+        onDisconnect: () async {
+          if (await desktopTryShowTabAuditDialogCloseCancelled(
+              id: id, tabController: widget.tabController)) {
+            return;
+          }
+          widget.tabController.closeBy(id);
+        },
+      );
+    });
+  }
+}
+
 class _RelativeMouseModeHint extends StatelessWidget {
   final DesktopTabController tabController;
 
