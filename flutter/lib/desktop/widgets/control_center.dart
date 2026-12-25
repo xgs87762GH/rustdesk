@@ -1,111 +1,490 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/widgets/resolution_adaptor.dart';
 
-/// A single entry of the UU-style 控制中心 (Control Center).
-///
-/// Every entry carries a one-line [description] so the button explains itself
-/// inside the menu instead of relying on a short, easy-to-misread label.
-class ControlCenterEntry {
-  final String id;
-  final String label;
-  final String? description;
-  final IconData icon;
-  final String? shortcut;
-  final bool danger;
-  final bool hasSubmenu;
+/// Identifier of the four A3 control-center tabs (方案 A3 · 分类标签页).
+class ControlCenterTabId {
+  static const common = 'common';
+  static const display = 'display';
+  static const collab = 'collab';
+  static const session = 'session';
+}
 
-  const ControlCenterEntry({
+/// Stable identifiers of the control-center tiles. Kept in one place so the
+/// pure-logic model and the widget layer cannot drift apart.
+class ControlCenterTileId {
+  static const virtualDisplay = 'virtual_display';
+  static const switchDisplay = 'switch_display';
+  static const adaptive = 'adaptive';
+  static const quality = 'quality';
+  static const sound = 'sound';
+  static const fullscreen = 'fullscreen';
+  static const codec = 'codec';
+  static const displayOptions = 'display_options';
+  static const sessionInfo = 'session_info';
+  static const security = 'security';
+  static const fileClipboard = 'file_clipboard';
+  static const textChat = 'text_chat';
+  static const inputDevices = 'input_devices';
+  static const toolsRecord = 'tools_record';
+  static const moreTools = 'more_tools';
+  static const refresh = 'refresh';
+  static const screenshot = 'screenshot';
+  static const record = 'record';
+  static const close = 'close';
+}
+
+/// One icon tile inside a tab. A tile either runs an action directly or opens
+/// one small panel, so there is never a second level of nested menus.
+class ControlCenterTile {
+  final String id;
+
+  /// Translation key of the tile title.
+  final String label;
+  final IconData icon;
+  final bool danger;
+
+  const ControlCenterTile({
     required this.id,
     required this.label,
-    this.description,
     required this.icon,
-    this.shortcut,
     this.danger = false,
-    this.hasSubmenu = false,
   });
 }
 
-/// Pure description of what the control center should show for a session,
-/// kept free of Flutter/FFI so the menu structure can be unit tested.
+/// A tab of the A3 control center. Every tab always carries six tiles: the
+/// layout stays predictable and a new feature only needs one new tile on the
+/// tab it belongs to.
+class ControlCenterTab {
+  final String id;
+
+  /// Translation key of the segmented-tab label.
+  final String label;
+  final List<ControlCenterTile> tiles;
+
+  const ControlCenterTab({
+    required this.id,
+    required this.label,
+    required this.tiles,
+  });
+}
+
+const List<ControlCenterTab> kControlCenterTabs = [
+  ControlCenterTab(
+    id: ControlCenterTabId.common,
+    label: 'Common',
+    tiles: [
+      ControlCenterTile(
+        id: ControlCenterTileId.virtualDisplay,
+        label: 'Virtual display',
+        icon: Icons.desktop_windows_outlined,
+      ),
+      ControlCenterTile(
+        id: ControlCenterTileId.switchDisplay,
+        label: 'Switch display',
+        icon: Icons.switch_video_outlined,
+      ),
+      ControlCenterTile(
+        id: ControlCenterTileId.adaptive,
+        label: 'Adaptive',
+        icon: Icons.aspect_ratio_outlined,
+      ),
+      ControlCenterTile(
+        id: ControlCenterTileId.quality,
+        label: 'Image Quality',
+        icon: Icons.auto_graph_outlined,
+      ),
+      ControlCenterTile(
+        id: ControlCenterTileId.sound,
+        label: 'Sound',
+        icon: Icons.volume_up_outlined,
+      ),
+      ControlCenterTile(
+        id: ControlCenterTileId.fullscreen,
+        label: 'Fullscreen',
+        icon: Icons.fullscreen_outlined,
+      ),
+    ],
+  ),
+  ControlCenterTab(
+    id: ControlCenterTabId.display,
+    label: 'Display',
+    tiles: [
+      ControlCenterTile(
+        id: ControlCenterTileId.quality,
+        label: 'Image Quality',
+        icon: Icons.auto_graph_outlined,
+      ),
+      ControlCenterTile(
+        id: ControlCenterTileId.codec,
+        label: 'Codec',
+        icon: Icons.settings_input_component_outlined,
+      ),
+      ControlCenterTile(
+        id: ControlCenterTileId.displayOptions,
+        label: 'Display options',
+        icon: Icons.tune,
+      ),
+      ControlCenterTile(
+        id: ControlCenterTileId.sound,
+        label: 'Sound',
+        icon: Icons.volume_up_outlined,
+      ),
+      ControlCenterTile(
+        id: ControlCenterTileId.virtualDisplay,
+        label: 'Virtual display',
+        icon: Icons.desktop_windows_outlined,
+      ),
+      ControlCenterTile(
+        id: ControlCenterTileId.sessionInfo,
+        label: 'Session info',
+        icon: Icons.info_outline,
+      ),
+    ],
+  ),
+  ControlCenterTab(
+    id: ControlCenterTabId.collab,
+    label: 'Collaborate',
+    tiles: [
+      ControlCenterTile(
+        id: ControlCenterTileId.security,
+        label: 'Security & permissions',
+        icon: Icons.shield_outlined,
+      ),
+      ControlCenterTile(
+        id: ControlCenterTileId.fileClipboard,
+        label: 'File & clipboard',
+        icon: Icons.folder_outlined,
+      ),
+      ControlCenterTile(
+        id: ControlCenterTileId.textChat,
+        label: 'Text chat',
+        icon: Icons.chat_bubble_outline,
+      ),
+      ControlCenterTile(
+        id: ControlCenterTileId.inputDevices,
+        label: 'Input & devices',
+        icon: Icons.mouse_outlined,
+      ),
+      ControlCenterTile(
+        id: ControlCenterTileId.toolsRecord,
+        label: 'Tools & recording',
+        icon: Icons.build_outlined,
+      ),
+      ControlCenterTile(
+        id: ControlCenterTileId.moreTools,
+        label: 'More tools',
+        icon: Icons.apps_outlined,
+      ),
+    ],
+  ),
+  ControlCenterTab(
+    id: ControlCenterTabId.session,
+    label: 'Session',
+    tiles: [
+      ControlCenterTile(
+        id: ControlCenterTileId.sessionInfo,
+        label: 'Session info',
+        icon: Icons.info_outline,
+      ),
+      ControlCenterTile(
+        id: ControlCenterTileId.fullscreen,
+        label: 'Fullscreen',
+        icon: Icons.fullscreen_outlined,
+      ),
+      ControlCenterTile(
+        id: ControlCenterTileId.refresh,
+        label: 'Refresh',
+        icon: Icons.refresh,
+      ),
+      ControlCenterTile(
+        id: ControlCenterTileId.screenshot,
+        label: 'Screenshot',
+        icon: Icons.photo_camera_outlined,
+      ),
+      ControlCenterTile(
+        id: ControlCenterTileId.record,
+        label: 'Record screen',
+        icon: Icons.fiber_manual_record_outlined,
+      ),
+      ControlCenterTile(
+        id: ControlCenterTileId.close,
+        label: 'Disconnect',
+        icon: Icons.power_settings_new_outlined,
+        danger: true,
+      ),
+    ],
+  ),
+];
+
+/// Pure description of what the control center can offer for a session, kept
+/// free of Flutter/FFI so the structure can be unit tested.
 class ControlCenterSpec {
   final bool hasMultipleDisplays;
   final bool hasVirtualDisplay;
   final bool isDefaultConnection;
   final bool isFullscreen;
 
+  /// Whether the peer/client supports taking screenshots in this session.
+  final bool canScreenshot;
+
+  /// Whether session recording is available in this session.
+  final bool canRecord;
+
   const ControlCenterSpec({
     required this.hasMultipleDisplays,
     required this.hasVirtualDisplay,
     required this.isDefaultConnection,
     required this.isFullscreen,
+    this.canScreenshot = true,
+    this.canRecord = true,
   });
 
-  /// Ordered entries, with the ones irrelevant to this session filtered out.
-  List<ControlCenterEntry> entries() {
-    final list = <ControlCenterEntry>[
-      if (hasVirtualDisplay)
-        const ControlCenterEntry(
-          id: 'virtual_display',
-          label: 'Virtual display',
-          description: 'Add or remove a virtual monitor',
-          icon: Icons.desktop_windows_outlined,
-          hasSubmenu: true,
-        ),
-      if (hasMultipleDisplays)
-        const ControlCenterEntry(
-          id: 'next_display',
-          label: 'Switch display',
-          description: 'Switch to the next monitor of the controlled PC',
-          icon: Icons.switch_video_outlined,
-        ),
-      if (isDefaultConnection) ...[
-        const ControlCenterEntry(
-          id: 'quality',
-          label: 'Image Quality',
-          description: 'Smooth, clear or custom bitrate',
-          icon: Icons.auto_graph_outlined,
-          hasSubmenu: true,
-        ),
-        const ControlCenterEntry(
-          id: 'window_adaptive',
-          label: 'Window & adaptive',
-          description: 'Fit the picture or change the controlled PC\'s resolution',
-          icon: Icons.aspect_ratio_outlined,
-          hasSubmenu: true,
-        ),
-      ],
-      const ControlCenterEntry(
-        id: 'more_display',
-        label: 'More display settings',
-        description:
-            'View mode, scroll, codec, cursor, audio, clipboard and privacy',
-        icon: Icons.tune,
-        hasSubmenu: true,
-      ),
-      ControlCenterEntry(
-        id: 'fullscreen',
-        label: isFullscreen ? 'Exit fullscreen' : 'Fullscreen',
-        description: 'Toggle fullscreen display',
-        icon: isFullscreen
-            ? Icons.fullscreen_exit_outlined
-            : Icons.fullscreen_outlined,
-        shortcut: 'Ctrl+Alt+F',
-      ),
-      const ControlCenterEntry(
-        id: 'close',
-        label: 'Disconnect',
-        description: 'End this remote session',
-        icon: Icons.power_settings_new_outlined,
-        danger: true,
-      ),
-    ];
-    return list;
+  /// Tiles stay visible even when a capability is missing, so the six-tile
+  /// layout never jumps; they are rendered disabled with an "unavailable"
+  /// hint instead.
+  bool isTileEnabled(String tileId) {
+    switch (tileId) {
+      case ControlCenterTileId.virtualDisplay:
+        return hasVirtualDisplay;
+      case ControlCenterTileId.switchDisplay:
+        return hasMultipleDisplays;
+      case ControlCenterTileId.adaptive:
+      case ControlCenterTileId.quality:
+      case ControlCenterTileId.sound:
+      case ControlCenterTileId.codec:
+      case ControlCenterTileId.displayOptions:
+        return isDefaultConnection;
+      case ControlCenterTileId.screenshot:
+        return canScreenshot;
+      case ControlCenterTileId.record:
+        return canRecord;
+      default:
+        return true;
+    }
   }
 
-  /// The adaptive submenu is the one users look for; it must always be
-  /// reachable from the control center in a default remote session.
-  bool get exposesAdaptiveSettings =>
-      entries().any((e) => e.id == 'window_adaptive');
+  /// The adaptive panel is the one users look for; it must always be
+  /// reachable from the control center.
+  bool get exposesAdaptiveSettings => kControlCenterTabs
+      .any((tab) => tab.tiles.any((t) => t.id == ControlCenterTileId.adaptive));
+}
+
+/// Title of a tile; fullscreen flips between enter/exit with the session state.
+String controlCenterTileLabel(ControlCenterTile tile,
+    {required bool isFullscreen}) {
+  if (tile.id == ControlCenterTileId.fullscreen) {
+    return isFullscreen ? 'Exit fullscreen' : 'Fullscreen';
+  }
+  return tile.label;
+}
+
+/// Icon of a tile; fullscreen flips between enter/exit with the state.
+IconData controlCenterTileIcon(ControlCenterTile tile,
+    {required bool isFullscreen}) {
+  if (tile.id == ControlCenterTileId.fullscreen) {
+    return isFullscreen
+        ? Icons.fullscreen_exit_outlined
+        : Icons.fullscreen_outlined;
+  }
+  return tile.icon;
+}
+
+/// Short adaptive-mode name shown on the adaptive tile (translation key).
+String adaptiveShortTitle(String mode) {
+  switch (mode) {
+    case ResolutionFitMode.followScreen:
+      return 'Follow screen';
+    case ResolutionFitMode.keepRemote:
+      return 'Keep remote';
+    case ResolutionFitMode.fixed:
+      return 'Custom resolution';
+    case ResolutionFitMode.followLocal:
+    default:
+      return 'Follow window';
+  }
+}
+
+/// Current value shown on the adaptive tile, e.g. "Follow window · 1920×1080".
+String adaptiveTileValue(ResolutionFitState fit,
+    {String Function(String)? translateText}) {
+  final t = translateText ?? (String s) => s;
+  final mode = t(adaptiveShortTitle(fit.mode));
+  final applied = fit.appliedLabel;
+  return applied == null ? mode : '$mode · $applied';
+}
+
+/// "1 / 2" style position of the active monitor; empty when unknown.
+String displayPositionLabel(int currentIndex, int displayCount) {
+  if (displayCount <= 0) return '';
+  final current =
+      (currentIndex < 0 || currentIndex >= displayCount) ? 1 : currentIndex + 1;
+  return '$current / $displayCount';
+}
+
+/// Translation key of a session image-quality value.
+String imageQualityLabel(String? quality) {
+  switch (quality) {
+    case kRemoteImageQualityBalanced:
+      return 'Balanced';
+    case kRemoteImageQualityLow:
+      return 'Optimize reaction time';
+    case kRemoteImageQualityCustom:
+      return 'Custom';
+    case kRemoteImageQualityBest:
+    default:
+      return 'Good image quality';
+  }
+}
+
+/// Current value shown on the quality tile.
+String qualityTileValue(String? quality,
+    {String Function(String)? translateText}) {
+  final t = translateText ?? (String s) => s;
+  return t(imageQualityLabel(quality));
+}
+
+/// Label of the codec preference; when auto is active the negotiated codec is
+/// appended, e.g. "Auto (H.264)".
+String codecPreferenceLabel(String? preference,
+    {String? activeCodec, String Function(String)? translateText}) {
+  final t = translateText ?? (String s) => s;
+  final value = (preference ?? 'auto').toLowerCase();
+  switch (value) {
+    case 'vp8':
+      return 'VP8';
+    case 'vp9':
+      return 'VP9';
+    case 'av1':
+      return 'AV1';
+    case 'h264':
+      return 'H264';
+    case 'h265':
+      return 'H265';
+    case 'auto':
+    default:
+      final codec = activeCodec?.trim();
+      return (codec == null || codec.isEmpty)
+          ? t('Auto')
+          : '${t('Auto')} ($codec)';
+  }
+}
+
+/// Translation key of a remote view-style value.
+String viewStyleLabel(String? viewStyle) {
+  switch (viewStyle) {
+    case kRemoteViewStyleOriginal:
+      return 'Scale original';
+    case kRemoteViewStyleCustom:
+      return 'Scale custom';
+    case kRemoteViewStyleAdaptive:
+    default:
+      return 'Scale adaptive';
+  }
+}
+
+/// Current value on the display-options tile,
+/// e.g. "Scale adaptive · True color off".
+String displayOptionsTileValue({
+  required String? viewStyle,
+  required bool trueColor,
+  String Function(String)? translateText,
+}) {
+  final t = translateText ?? (String s) => s;
+  return '${t(viewStyleLabel(viewStyle))} · '
+      '${t(trueColor ? 'True color on' : 'True color off')}';
+}
+
+/// Current value on the sound tile.
+String soundTileValue(
+    {required bool muted, String Function(String)? translateText}) {
+  final t = translateText ?? (String s) => s;
+  return t(muted ? 'Muted' : 'Playing remote sound');
+}
+
+/// Current value on the recording tile.
+String recordingTileValue(bool recording,
+    {String Function(String)? translateText}) {
+  final t = translateText ?? (String s) => s;
+  return t(recording ? 'Recording' : 'Not recording');
+}
+
+/// Current value on the session-info tile, e.g. "Direct · 12 ms".
+String sessionInfoTileValue({
+  bool? direct,
+  String? delay,
+  String Function(String)? translateText,
+}) {
+  final t = translateText ?? (String s) => s;
+  final parts = <String>[];
+  if (direct != null) parts.add(t(direct ? 'Direct' : 'Relay'));
+  final d = delay?.trim();
+  if (d != null && d.isNotEmpty) parts.add(d);
+  return parts.isEmpty ? t('Session info') : parts.join(' · ');
+}
+
+/// Current value on the security tile.
+String privacyTileValue({
+  required bool privacyOn,
+  required bool inputBlocked,
+  String Function(String)? translateText,
+}) {
+  final t = translateText ?? (String s) => s;
+  return '${t(privacyOn ? 'Privacy mode on' : 'Privacy mode off')} · '
+      '${t(inputBlocked ? 'Input locked' : 'Input unlocked')}';
+}
+
+/// Current value on the file & clipboard tile.
+String fileClipboardTileValue({
+  bool? fileCopy,
+  bool? clipboardDisabled,
+  String Function(String)? translateText,
+}) {
+  final t = translateText ?? (String s) => s;
+  final parts = <String>[];
+  if (fileCopy != null) {
+    parts.add(t(fileCopy ? 'File copy on' : 'File copy off'));
+  }
+  if (clipboardDisabled != null) {
+    parts.add(t(clipboardDisabled ? 'Clipboard off' : 'Clipboard on'));
+  }
+  return parts.isEmpty ? t('File & clipboard') : parts.join(' · ');
+}
+
+/// Current value on the input & devices tile.
+String inputTileValue({
+  bool? showRemoteCursor,
+  bool? viewOnly,
+  bool? swapMouse,
+  String Function(String)? translateText,
+}) {
+  final t = translateText ?? (String s) => s;
+  final parts = <String>[];
+  if (showRemoteCursor != null) {
+    parts.add(t(showRemoteCursor ? 'Remote cursor on' : 'Remote cursor off'));
+  }
+  if (viewOnly != null) {
+    parts.add(t(viewOnly ? 'View only' : 'Control enabled'));
+  }
+  if (swapMouse == true) parts.add(t('Left/right swapped'));
+  return parts.isEmpty ? t('Input & devices') : parts.join(' · ');
+}
+
+/// Current value on the virtual-display tile: how many virtual displays are
+/// active (RustDesk IDD) or a plain "add / remove" hint otherwise.
+String virtualDisplayTileValue({
+  required bool supported,
+  required bool rustDeskIdd,
+  required bool amyuniIdd,
+  required int rustDeskCount,
+  required int amyuniCount,
+  String Function(String)? translateText,
+}) {
+  final t = translateText ?? (String s) => s;
+  if (!supported) return t('Not available');
+  if (rustDeskIdd) return '$rustDeskCount / $kMaxVirtualDisplayCount';
+  if (amyuniIdd) return '$amyuniCount';
+  return t('Add / remove');
 }
 
 /// One selectable adaptive mode with a plain-language explanation of what it

@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -853,8 +854,9 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
       },
     ));
     // The old top-level Display Settings button has moved into the Control
-    // Center ("More display settings"). Keeping a second monitor-shaped icon
-    // next to the Control Center made users open the old menu by mistake.
+    // Center (A3 tabs: 常用 / 画面 / 协作 / 会话). Keeping a second
+    // monitor-shaped icon next to the Control Center made users open the old
+    // menu by mistake.
     // Do not show keyboard for camera connection type.
     if (widget.ffi.connType == ConnType.defaultConn &&
         bind.mainGetBuildinOption(key: kOptionHideToolbarKeyboardSettings) !=
@@ -1368,9 +1370,12 @@ Widget _menuTile(
   );
 }
 
-/// UU-style 控制中心: a flat, predictable list of session actions opened from a
-/// single toolbar button. The adaptive resolution settings live inside it
-/// under "Window & adaptive", which is the entry users look for.
+/// UU-style 控制中心 (方案 A3 · 分类标签页).
+///
+/// Four segmented tabs (常用 / 画面 / 协作 / 会话) with six icon tiles each.
+/// A tile either runs an action directly or opens one short panel; there is
+/// no deeper nested menu. Every tile shows its current value, so the session
+/// state is visible at a glance without opening anything.
 class _ControlCenterMenu extends StatelessWidget {
   final String id;
   final FFI ffi;
@@ -1387,163 +1392,610 @@ class _ControlCenterMenu extends StatelessWidget {
     this.onDisconnect,
   }) : super(key: key);
 
-  ScreenAdjustor get _screenAdjustor => ScreenAdjustor(
-        id: id,
-        ffi: ffi,
-        cbExitFullscreen: () => setFullscreen(false),
-      );
-
-  ControlCenterSpec _spec() {
-    final pi = ffi.ffiModel.pi;
-    return ControlCenterSpec(
-      hasMultipleDisplays: pi.displaysCount.value > 1,
-      hasVirtualDisplay: showVirtualDisplayMenu(ffi),
-      isDefaultConnection: ffi.connType == ConnType.defaultConn,
-      isFullscreen: stateGlobal.fullscreen.isTrue,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    final entries = _spec().entries();
     return _IconSubmenuButton(
       tooltip: 'Control Center',
       svg: "assets/control_center.svg",
       color: _ToolbarTheme.blueColor,
       hoverColor: _ToolbarTheme.hoverBlueColor,
       ffi: ffi,
-      menuChildrenGetter: (_) => entries.map((e) {
-        final child = Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(e.icon, size: 16, color: e.danger ? Colors.red : null),
-            const SizedBox(width: 8),
-            Flexible(
-              child: _menuTile(
-                context,
-                e.label,
-                description: e.description,
-                danger: e.danger,
-                trailingHint: e.shortcut,
-              ),
-            ),
-          ],
-        );
-        if (e.id == 'quality') {
-          // The quality choices are fetched asynchronously (custom bitrate
-          // etc.), same list as the Image Quality entry in the display menu.
-          // The control-center row itself becomes the submenu button once the
-          // list is available, so there is no duplicate "Image Quality" level.
-          return FutureBuilder<List<TRadioMenu<String>>>(
-            future: toolbarImageQuality(context, id, ffi),
-            builder: (context, snapshot) {
-              final items = snapshot.data;
-              if (items == null) {
-                return MenuButton(child: child, onPressed: null, ffi: ffi);
-              }
-              return _SubmenuButton(
-                ffi: ffi,
-                child: child,
-                menuChildren: items
-                    .map((e) => RdoMenuButton<String>(
-                          value: e.value,
-                          groupValue: e.groupValue,
-                          onChanged: e.onChanged,
-                          child: e.child,
-                          ffi: ffi,
-                        ))
-                    .toList(),
-              );
-            },
-          );
-        }
-        if (e.hasSubmenu) {
-          final subChildren = _submenuFor(context, e);
-          if (subChildren == null) {
-            return MenuButton(
-              child: child,
-              onPressed: () {},
-              ffi: ffi,
-            );
-          }
-          return _SubmenuButton(
-            ffi: ffi,
-            child: child,
-            menuChildren: subChildren,
-          );
-        }
-        return MenuButton(
-          child: child,
-          onPressed: () => _onEntry(e),
+      menuStyle: _ToolbarTheme.defaultMenuStyle(context).copyWith(
+        padding: MaterialStateProperty.all(const EdgeInsets.all(8)),
+      ),
+      menuChildrenGetter: (_) => [
+        _ControlCenterPanel(
+          id: id,
           ffi: ffi,
-        );
-      }).toList(),
+          setFullscreen: setFullscreen,
+          onDisconnect: onDisconnect,
+        ),
+      ],
+    );
+  }
+}
+
+class _ControlCenterPanel extends StatefulWidget {
+  final String id;
+  final FFI ffi;
+  final Function(bool) setFullscreen;
+  final VoidCallback? onDisconnect;
+
+  const _ControlCenterPanel({
+    Key? key,
+    required this.id,
+    required this.ffi,
+    required this.setFullscreen,
+    this.onDisconnect,
+  }) : super(key: key);
+
+  @override
+  State<_ControlCenterPanel> createState() => _ControlCenterPanelState();
+}
+
+class _ControlCenterPanelState extends State<_ControlCenterPanel> {
+  String _tabId = ControlCenterTabId.common;
+
+  // Session values that can only be read asynchronously. Loaded once when
+  // the panel opens; the menu closes after a change, so reopening reloads.
+  String? _imageQuality;
+  String? _codecPreference;
+  String? _viewStyle;
+
+  Future<List<TRadioMenu<String>>>? _qualityMenu;
+  Future<List<TRadioMenu<String>>>? _codecMenu;
+
+  FFI get ffi => widget.ffi;
+  String get id => widget.id;
+  PeerInfo get pi => ffi.ffiModel.pi;
+  FfiModel get ffiModel => ffi.ffiModel;
+
+  ScreenAdjustor get _screenAdjustor => ScreenAdjustor(
+        id: id,
+        ffi: ffi,
+        cbExitFullscreen: () => widget.setFullscreen(false),
+      );
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSessionState();
+  }
+
+  Future<void> _loadSessionState() async {
+    final sid = ffi.sessionId;
+    try {
+      final quality = await bind.sessionGetImageQuality(sessionId: sid);
+      final codec = await bind.sessionGetOption(
+          sessionId: sid, arg: kOptionCodecPreference);
+      final viewStyle = await bind.sessionGetViewStyle(sessionId: sid);
+      if (!mounted) return;
+      setState(() {
+        _imageQuality = quality;
+        _codecPreference = codec;
+        _viewStyle = viewStyle;
+      });
+    } catch (e) {
+      debugPrint('Control center: failed to load session state: $e');
+    }
+  }
+
+  ControlCenterSpec _spec() {
+    final isDefaultConn = ffi.connType == ConnType.defaultConn;
+    final canScreenshot = isDefaultConn &&
+        bind.mainGetBuildinOption(key: kOptionHideToolbarScreenshot) != 'Y' &&
+        bind.sessionGetCommonSync(
+                sessionId: ffi.sessionId,
+                key: 'is_screenshot_supported',
+                param: '') ==
+            'true';
+    final canRecord =
+        bind.mainGetLocalOption(key: kOptionHideRecordingButton) != 'Y' &&
+            (ffi.recordingModel.start ||
+                ffiModel.permissions['recording'] != false);
+    return ControlCenterSpec(
+      hasMultipleDisplays: pi.displaysCount.value > 1,
+      hasVirtualDisplay: showVirtualDisplayMenu(ffi),
+      isDefaultConnection: isDefaultConn,
+      isFullscreen: stateGlobal.fullscreen.isTrue,
+      canScreenshot: canScreenshot,
+      canRecord: canRecord,
     );
   }
 
-  List<Widget>? _submenuFor(BuildContext context, ControlCenterEntry entry) {
-    switch (entry.id) {
-      case 'window_adaptive':
-        final resolutions = _ResolutionsMenu(
-          id: id,
-          ffi: ffi,
-          screenAdjustor: _screenAdjustor,
-          embedded: true,
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    // Keep the panel usable in narrow remote windows instead of overflowing.
+    final panelWidth =
+        math.min(328.0, math.max(232.0, MediaQuery.sizeOf(context).width - 40));
+    return SizedBox(
+      width: panelWidth,
+      child: Obx(() {
+        final spec = _spec();
+        final tab = kControlCenterTabs.firstWhere(
+          (t) => t.id == _tabId,
+          orElse: () => kControlCenterTabs.first,
         );
-        // _ResolutionsMenu renders Offstage when the session lacks keyboard
-        // permission or a resolution list. In the control center that would
-        // look like an empty submenu, so fall back to an explanatory row.
-        final visible = ffi.ffiModel.keyboard &&
-            ffi.ffiModel.pi.currentDisplay != kAllDisplayValue &&
-            (ffi.ffiModel.isVirtualDisplayResolution ||
-                ffi.ffiModel.pi.resolutions.isNotEmpty);
-        if (!visible) {
-          return [
-            MenuButton(
-              ffi: ffi,
-              onPressed: () {},
-              child: _menuTile(
-                context,
-                'Keep remote resolution',
-                description:
-                    'This session cannot change the controlled PC\'s resolution',
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _buildTabBar(context, theme),
+            const SizedBox(height: 8),
+            _buildTileGrid(context, tab, spec),
+          ],
+        );
+      }),
+    );
+  }
+
+  Widget _buildTabBar(BuildContext context, ThemeData theme) {
+    final selectedColor = theme.colorScheme.primary;
+    final onSelectedColor = theme.colorScheme.onPrimary;
+    return Container(
+      padding: const EdgeInsets.all(3),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.onSurface.withOpacity(0.06),
+        borderRadius: BorderRadius.circular(9),
+      ),
+      child: Row(
+        children: kControlCenterTabs.map((tab) {
+          final selected = tab.id == _tabId;
+          return Expanded(
+            child: Semantics(
+              button: true,
+              selected: selected,
+              child: InkWell(
+                borderRadius: BorderRadius.circular(7),
+                onTap: () {
+                  if (_tabId != tab.id) {
+                    setState(() => _tabId = tab.id);
+                  }
+                },
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 150),
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: selected ? selectedColor : Colors.transparent,
+                    borderRadius: BorderRadius.circular(7),
+                  ),
+                  child: Text(
+                    translate(tab.label),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontSize: 12.5,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                      color: selected ? onSelectedColor : theme.hintColor,
+                    ),
+                  ),
+                ),
               ),
             ),
-          ];
+          );
+        }).toList(),
+      ),
+    );
+  }
+
+  Widget _buildTileGrid(
+      BuildContext context, ControlCenterTab tab, ControlCenterSpec spec) {
+    final rows = <Widget>[];
+    final tiles = tab.tiles;
+    for (var i = 0; i < tiles.length; i += 2) {
+      final left = tiles[i];
+      final right = i + 1 < tiles.length ? tiles[i + 1] : null;
+      rows.add(Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: _buildTile(context, left, spec)),
+          const SizedBox(width: 6),
+          Expanded(
+            child: right == null
+                ? const SizedBox.shrink()
+                : _buildTile(context, right, spec),
+          ),
+        ],
+      ));
+      if (i + 2 < tiles.length) rows.add(const SizedBox(height: 6));
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: rows,
+    );
+  }
+
+  Widget _buildTile(
+      BuildContext context, ControlCenterTile tile, ControlCenterSpec spec) {
+    final enabled = spec.isTileEnabled(tile.id);
+    final content = _tileContent(context, tile, enabled: enabled);
+    final style = _tileButtonStyle(context, danger: tile.danger);
+    if (!enabled) {
+      return MenuItemButton(
+        style: style,
+        onPressed: null,
+        child: content,
+      );
+    }
+    final children = _tileMenuChildren(context, tile);
+    if (children == null || children.isEmpty) {
+      return MenuItemButton(
+        style: style,
+        onPressed: () {
+          _menuDismissCallback(ffi);
+          _onTileAction(context, tile);
+        },
+        child: content,
+      );
+    }
+    return MenuAnchor(
+      style: _ToolbarTheme.defaultMenuStyle(context),
+      alignmentOffset: const Offset(0, 4),
+      menuChildren:
+          children.map((e) => _buildPointerTrackWidget(e, ffi)).toList(),
+      builder: (anchorContext, controller, _) {
+        return MenuItemButton(
+          style: style,
+          closeOnActivate: false,
+          onPressed: () {
+            _menuDismissCallback(ffi);
+            if (controller.isOpen) {
+              controller.close();
+            } else {
+              controller.open();
+            }
+          },
+          child: content,
+        );
+      },
+    );
+  }
+
+  ButtonStyle _tileButtonStyle(BuildContext context, {required bool danger}) {
+    final theme = Theme.of(context);
+    final hoverColor =
+        (danger ? Colors.red : theme.colorScheme.primary).withOpacity(0.08);
+    return ButtonStyle(
+      padding: const MaterialStatePropertyAll(EdgeInsets.zero),
+      minimumSize: const MaterialStatePropertyAll(Size.zero),
+      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+      shape: MaterialStatePropertyAll(RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(8),
+      )),
+      overlayColor: MaterialStateProperty.resolveWith((states) {
+        if (states.contains(MaterialState.hovered) ||
+            states.contains(MaterialState.pressed) ||
+            states.contains(MaterialState.focused)) {
+          return hoverColor;
         }
-        return [resolutions];
-      case 'virtual_display':
+        return Colors.transparent;
+      }),
+    );
+  }
+
+  Widget _tileContent(BuildContext context, ControlCenterTile tile,
+      {required bool enabled}) {
+    final theme = Theme.of(context);
+    final isFullscreen = stateGlobal.fullscreen.isTrue;
+    final label =
+        translate(controlCenterTileLabel(tile, isFullscreen: isFullscreen));
+    final baseColor = tile.danger
+        ? Colors.red
+        : (theme.textTheme.bodyMedium?.color ?? theme.colorScheme.onSurface);
+    final titleColor = enabled ? baseColor : baseColor.withOpacity(0.38);
+    final valueColor = tile.danger
+        ? Colors.red.withOpacity(enabled ? 0.72 : 0.38)
+        : theme.hintColor.withOpacity(enabled ? 1 : 0.55);
+    final iconColor = tile.danger
+        ? Colors.red.withOpacity(enabled ? 1 : 0.45)
+        : theme.colorScheme.primary.withOpacity(enabled ? 1 : 0.38);
+    final valueStyle = theme.textTheme.bodySmall?.copyWith(
+      fontSize: 10.5,
+      height: 1.2,
+      color: valueColor,
+    );
+    final Widget valueWidget;
+    if (!enabled) {
+      valueWidget = Text(
+        translate('Not available'),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: valueStyle,
+      );
+    } else if (tile.id == ControlCenterTileId.adaptive) {
+      valueWidget = _AdaptiveTileValue(id: id, style: valueStyle);
+    } else {
+      valueWidget = Text(
+        _tileValue(tile),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: valueStyle,
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 7),
+      child: Row(
+        children: [
+          Container(
+            width: 26,
+            height: 26,
+            decoration: BoxDecoration(
+              color: iconColor.withOpacity(0.12),
+              borderRadius: BorderRadius.circular(7),
+            ),
+            child: Icon(
+              controlCenterTileIcon(tile, isFullscreen: isFullscreen),
+              size: 16,
+              color: iconColor,
+            ),
+          ),
+          const SizedBox(width: 7),
+          Expanded(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontSize: 12.5,
+                    height: 1.2,
+                    fontWeight: FontWeight.w600,
+                    color: titleColor,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                valueWidget,
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Current value of a tile. Runs inside the panel's [Obx], so any Rx read
+  /// here keeps the value live.
+  String _tileValue(ControlCenterTile tile) {
+    switch (tile.id) {
+      case ControlCenterTileId.virtualDisplay:
+        return virtualDisplayTileValue(
+          supported: showVirtualDisplayMenu(ffi),
+          rustDeskIdd: pi.isRustDeskIdd,
+          amyuniIdd: pi.isAmyuniIdd,
+          rustDeskCount: pi.RustDeskVirtualDisplays.length,
+          amyuniCount: pi.amyuniVirtualDisplayCount,
+          translateText: translate,
+        );
+      case ControlCenterTileId.switchDisplay:
+        final position = displayPositionLabel(
+            CurrentDisplayState.find(id).value, pi.displays.length);
+        return position.isEmpty
+            ? translate('Not available')
+            : '${translate('Display')} $position';
+      case ControlCenterTileId.adaptive:
+        final fit = ResolutionAutoFit.find(id)?.state.value ??
+            const ResolutionFitState(
+              mode: ResolutionFitMode.followLocal,
+              trigger: ResolutionFitTrigger.realtime,
+            );
+        return adaptiveTileValue(fit, translateText: translate);
+      case ControlCenterTileId.quality:
+        return qualityTileValue(_imageQuality, translateText: translate);
+      case ControlCenterTileId.sound:
+        return soundTileValue(muted: _isMuted(), translateText: translate);
+      case ControlCenterTileId.fullscreen:
+        return 'Ctrl+Alt+F';
+      case ControlCenterTileId.codec:
+        return codecPreferenceLabel(
+          _codecPreference,
+          activeCodec: ffi.qualityMonitorModel.data.codecFormat,
+          translateText: translate,
+        );
+      case ControlCenterTileId.displayOptions:
+        return displayOptionsTileValue(
+          viewStyle: _viewStyle,
+          trueColor: _isTrueColorEnabled(),
+          translateText: translate,
+        );
+      case ControlCenterTileId.sessionInfo:
+        return sessionInfoTileValue(
+          direct: ffiModel.direct,
+          delay: ffi.qualityMonitorModel.data.delay,
+          translateText: translate,
+        );
+      case ControlCenterTileId.security:
+        return privacyTileValue(
+          privacyOn: PrivacyModeState.find(id).isNotEmpty,
+          inputBlocked: BlockInputState.find(id).value,
+          translateText: translate,
+        );
+      case ControlCenterTileId.fileClipboard:
+        return fileClipboardTileValue(
+          fileCopy: _fileCopyPasteAvailable() ? _fileCopyPasteEnabled() : null,
+          clipboardDisabled:
+              _clipboardOptionAvailable() ? _clipboardDisabled() : null,
+          translateText: translate,
+        );
+      case ControlCenterTileId.textChat:
+        return translate('Open chat window');
+      case ControlCenterTileId.inputDevices:
+        final swapMouse = ffiModel.keyboard &&
+            bind.sessionGetToggleOptionSync(
+                sessionId: ffi.sessionId, arg: 'swap-left-right-mouse');
+        return inputTileValue(
+          showRemoteCursor: ShowRemoteCursorState.find(id).value,
+          viewOnly: ffiModel.viewOnly,
+          swapMouse: swapMouse,
+          translateText: translate,
+        );
+      case ControlCenterTileId.toolsRecord:
+        return ffi.recordingModel.start
+            ? translate('Recording')
+            : translate('Screenshot · Record · Terminal');
+      case ControlCenterTileId.moreTools:
+        return translate('Port forwarding · Camera · Refresh');
+      case ControlCenterTileId.refresh:
+        final hint = ShortcutDisplay.formatFor(kShortcutActionRefresh);
+        return (hint == null || hint.isEmpty) ? translate('Refresh') : hint;
+      case ControlCenterTileId.screenshot:
+        return ffiModel.timerScreenshot != null
+            ? translate('Taking screenshot')
+            : translate('Save to local');
+      case ControlCenterTileId.record:
+        return recordingTileValue(ffi.recordingModel.start,
+            translateText: translate);
+      case ControlCenterTileId.close:
+        return translate('End this remote session');
+      default:
+        return '';
+    }
+  }
+
+  bool _isMuted() {
+    if (ffi.connType != ConnType.defaultConn ||
+        ffiModel.permissions['audio'] == false) {
+      return false;
+    }
+    return bind.sessionGetToggleOptionSync(
+        sessionId: ffi.sessionId, arg: 'disable-audio');
+  }
+
+  bool _fileCopyPasteAvailable() {
+    if (ffi.connType != ConnType.defaultConn ||
+        !ffiModel.keyboard ||
+        ffiModel.permissions['file'] == false) {
+      return false;
+    }
+    // Mirrors toolbarDisplayToggle: older peers only support it on Windows.
+    final isSupportIfPeer_1_2_3 = versionCmp(pi.version, '1.2.4') < 0 &&
+        isWindows &&
+        pi.platform == kPeerPlatformWindows;
+    final isSupportIfPeer_1_2_4 = versionCmp(pi.version, '1.2.4') >= 0 &&
+        bind.mainHasFileClipboard() &&
+        pi.platformAdditions.containsKey(kPlatformAdditionsHasFileClipboard);
+    return isSupportIfPeer_1_2_3 || isSupportIfPeer_1_2_4;
+  }
+
+  bool _fileCopyPasteEnabled() => bind.sessionGetToggleOptionSync(
+      sessionId: ffi.sessionId, arg: kOptionEnableFileCopyPaste);
+
+  bool _clipboardOptionAvailable() =>
+      ffi.connType == ConnType.defaultConn &&
+      ffiModel.keyboard &&
+      ffiModel.permissions['clipboard'] != false;
+
+  bool _clipboardDisabled() {
+    final disabled = bind.sessionGetToggleOptionSync(
+        sessionId: ffi.sessionId, arg: 'disable-clipboard');
+    return ffiModel.viewOnly ? true : disabled;
+  }
+
+  bool _isTrueColorEnabled() =>
+      bind.sessionGetToggleOptionSync(sessionId: ffi.sessionId, arg: 'i444');
+
+  List<Widget>? _tileMenuChildren(
+      BuildContext context, ControlCenterTile tile) {
+    switch (tile.id) {
+      case ControlCenterTileId.virtualDisplay:
         return getVirtualDisplayMenuChildren(ffi, id, null);
-      case 'more_display':
+      case ControlCenterTileId.adaptive:
+        return [_adaptiveMenu(context)];
+      case ControlCenterTileId.quality:
+        return [_qualityMenuWidget()];
+      case ControlCenterTileId.codec:
+        return [_codecMenuWidget()];
+      case ControlCenterTileId.displayOptions:
         return [
-          _DisplayMenu(id: id, ffi: ffi, setFullscreen: setFullscreen),
+          _DisplayMenu(
+            id: id,
+            ffi: ffi,
+            setFullscreen: widget.setFullscreen,
+            sections: const {
+              _DisplaySection.view,
+              _DisplaySection.cursor,
+              _DisplaySection.displayToggles,
+            },
+          ),
         ];
+      case ControlCenterTileId.sound:
+        return [_soundMenu()];
+      case ControlCenterTileId.security:
+        return [_securityMenu(context)];
+      case ControlCenterTileId.fileClipboard:
+        return [_fileClipboardMenu(context)];
+      case ControlCenterTileId.inputDevices:
+        return [_inputDevicesMenu()];
+      case ControlCenterTileId.toolsRecord:
+        return [_toolsMenu(context, primary: true)];
+      case ControlCenterTileId.moreTools:
+        return [_toolsMenu(context, primary: false)];
+      case ControlCenterTileId.sessionInfo:
+        return [_SessionInfoPanel(id: id, ffi: ffi)];
       default:
         return null;
     }
   }
 
-  void _onEntry(ControlCenterEntry entry) {
-    switch (entry.id) {
-      case 'fullscreen':
-        setFullscreen(!stateGlobal.fullscreen.isTrue);
-        break;
-      case 'next_display':
+  void _onTileAction(BuildContext context, ControlCenterTile tile) {
+    switch (tile.id) {
+      case ControlCenterTileId.switchDisplay:
         _switchToNextDisplay();
         break;
-      case 'close':
-        onDisconnect?.call();
+      case ControlCenterTileId.fullscreen:
+        widget.setFullscreen(!stateGlobal.fullscreen.isTrue);
+        break;
+      case ControlCenterTileId.textChat:
+        _openTextChat();
+        break;
+      case ControlCenterTileId.refresh:
+        _runControlAction(context, kShortcutActionRefresh);
+        break;
+      case ControlCenterTileId.screenshot:
+        _runControlAction(context, kShortcutActionScreenshot);
+        break;
+      case ControlCenterTileId.record:
+        ffi.recordingModel.toggle();
+        break;
+      case ControlCenterTileId.close:
+        widget.onDisconnect?.call();
         break;
       default:
         break;
     }
+  }
+
+  /// Runs one of the shared toolbar actions (screenshot cooldown, refresh,
+  /// etc.) so the tile behaves exactly like the matching toolbar item.
+  void _runControlAction(BuildContext context, String actionId) {
+    final controls = toolbarControls(context, id, ffi);
+    for (final item in controls) {
+      if (!item.divider && item.actionId == actionId) {
+        if (item.onPressed != null) {
+          item.onPressed!.call();
+        } else {
+          showToast(translate('Not available'));
+        }
+        return;
+      }
+    }
+    showToast(translate('Not available'));
+  }
+
+  void _openTextChat() {
+    ffi.chatModel.changeCurrentKey(MessageKey(ffi.id, ChatModel.clientModeID));
+    ffi.chatModel.toggleChatOverlay();
   }
 
   /// Switches the session to the next monitor of the controlled PC, wrapping
   /// around after the last one. Mirrors what tapping a monitor in the monitor
   /// menu does.
   void _switchToNextDisplay() {
-    final pi = ffi.ffiModel.pi;
     final count = pi.displays.length;
     if (count <= 1) return;
     final current = CurrentDisplayState.find(id).value;
@@ -1557,6 +2009,528 @@ class _ControlCenterMenu extends StatelessWidget {
     } else {
       openMonitorInTheSameTab(next, ffi, pi, updateCursorPos: true);
     }
+  }
+
+  Widget _menuHint(BuildContext context, String text) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      child: Text(
+        translate(text),
+        style: theme.textTheme.bodySmall?.copyWith(color: theme.hintColor),
+      ),
+    );
+  }
+
+  Widget _unavailableRow() {
+    return MenuButton(
+      ffi: ffi,
+      onPressed: null,
+      child: Text(translate('Not available')),
+    );
+  }
+
+  Widget _column(List<Widget> children, {bool withDividers = false}) {
+    final items = <Widget>[];
+    for (final child in children) {
+      if (withDividers && items.isNotEmpty) items.add(const Divider());
+      items.add(child);
+    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: items,
+    );
+  }
+
+  Widget _adaptiveMenu(BuildContext context) {
+    final visible = ffiModel.keyboard &&
+        pi.currentDisplay != kAllDisplayValue &&
+        (ffiModel.isVirtualDisplayResolution || pi.resolutions.isNotEmpty);
+    if (!visible) {
+      return _column([
+        MenuButton(
+          ffi: ffi,
+          onPressed: () {},
+          child: _menuTile(
+            context,
+            'Keep remote resolution',
+            description:
+                'This session cannot change the controlled PC\'s resolution',
+          ),
+        ),
+      ]);
+    }
+    return _ResolutionsMenu(
+      id: id,
+      ffi: ffi,
+      screenAdjustor: _screenAdjustor,
+      embedded: true,
+    );
+  }
+
+  Widget _qualityMenuWidget() {
+    _qualityMenu ??= toolbarImageQuality(context, id, ffi);
+    return FutureBuilder<List<TRadioMenu<String>>>(
+      future: _qualityMenu,
+      builder: (context, snapshot) {
+        final items = snapshot.data;
+        if (items == null) return _menuHint(context, 'Loading...');
+        return _column(items
+            .map((e) => RdoMenuButton<String>(
+                  value: e.value,
+                  groupValue: e.groupValue,
+                  onChanged: e.onChanged,
+                  child: e.child,
+                  ffi: ffi,
+                ))
+            .toList());
+      },
+    );
+  }
+
+  Widget _codecMenuWidget() {
+    _codecMenu ??= toolbarCodec(context, id, ffi);
+    return FutureBuilder<List<TRadioMenu<String>>>(
+      future: _codecMenu,
+      builder: (context, snapshot) {
+        final items = snapshot.data;
+        if (items == null) return _menuHint(context, 'Loading...');
+        if (items.isEmpty) return _menuHint(context, 'Not available');
+        return _column(items
+            .map((e) => RdoMenuButton<String>(
+                  value: e.value,
+                  groupValue: e.groupValue,
+                  onChanged: e.onChanged,
+                  child: e.child,
+                  ffi: ffi,
+                ))
+            .toList());
+      },
+    );
+  }
+
+  Widget _soundMenu() {
+    final allowed = ffi.connType == ConnType.defaultConn &&
+        ffiModel.permissions['audio'] != false;
+    if (!allowed) return _unavailableRow();
+    return _column([
+      CkbMenuButton(
+        value: _isMuted(),
+        ffi: ffi,
+        onChanged: (value) {
+          if (value == null) return;
+          bind.sessionToggleOption(
+              sessionId: ffi.sessionId, value: 'disable-audio');
+        },
+        child: Text(translate('Mute')),
+      ),
+    ]);
+  }
+
+  /// Returns the toolbar control item with [actionId], if the session offers
+  /// it, wrapped in a menu row with the same action and trailing icon.
+  Widget? _controlByAction(List<TTextMenu> controls, String actionId) {
+    for (final item in controls) {
+      if (!item.divider && item.actionId == actionId) {
+        return MenuButton(
+          ffi: ffi,
+          onPressed: item.onPressed,
+          trailingIcon: item.trailingIcon,
+          child: item.getChild(),
+        );
+      }
+    }
+    return null;
+  }
+
+  /// Some toolbar controls (like Note) are not shortcut-bound, so they carry
+  /// no action id; match their label instead.
+  Widget? _controlByLabel(List<TTextMenu> controls, String label) {
+    final wanted = translate(label);
+    for (final item in controls) {
+      if (item.divider) continue;
+      final child = item.child;
+      if (child is Text && child.data == wanted) {
+        return MenuButton(
+          ffi: ffi,
+          onPressed: item.onPressed,
+          trailingIcon: item.trailingIcon,
+          child: item.getChild(),
+        );
+      }
+    }
+    return null;
+  }
+
+  Widget _securityMenu(BuildContext context) {
+    final rows = <Widget>[];
+    final privacyModeState = PrivacyModeState.find(id);
+    if (ffi.connType == ConnType.defaultConn &&
+        (pi.features.privacyMode || privacyModeState.isNotEmpty) &&
+        (ffiModel.keyboard || privacyModeState.isNotEmpty)) {
+      final privacyList =
+          toolbarPrivacyMode(privacyModeState, context, id, ffi);
+      if (privacyList.length == 1) {
+        rows.add(CkbMenuButton(
+          value: privacyList[0].value,
+          onChanged: privacyList[0].onChanged,
+          child: privacyList[0].child,
+          ffi: ffi,
+        ));
+      } else if (privacyList.length > 1) {
+        rows.add(_SubmenuButton(
+          ffi: ffi,
+          child: Text(translate('Privacy mode')),
+          menuChildren: privacyList
+              .map((e) => CkbMenuButton(
+                  value: e.value,
+                  onChanged: e.onChanged,
+                  child: e.child,
+                  ffi: ffi))
+              .toList(),
+        ));
+      }
+    }
+    final controls = toolbarControls(context, id, ffi);
+    final blockInput =
+        _controlByAction(controls, kShortcutActionToggleBlockInput);
+    if (blockInput != null) rows.add(blockInput);
+    rows.add(_DisplayMenu(
+      id: id,
+      ffi: ffi,
+      setFullscreen: widget.setFullscreen,
+      sections: const {_DisplaySection.session},
+    ));
+    if (ffi.connType == ConnType.defaultConn &&
+        ffiModel.permissions['keyboard'] != false &&
+        bind.mainGetBuildinOption(key: kOptionHideToolbarOsPassword) != 'Y') {
+      rows.add(MenuButton(
+        ffi: ffi,
+        onPressed: () =>
+            handleOsPasswordAction(ffi.sessionId, ffi.dialogManager),
+        trailingIcon: Icon(Icons.edit, size: 16),
+        child: Text(translate('OS Password')),
+      ));
+    }
+    if (ffi.connType == ConnType.defaultConn &&
+        ffiModel.permissions['keyboard'] != false &&
+        ffi.elevationModel.showRequestMenu) {
+      rows.add(MenuButton(
+        ffi: ffi,
+        onPressed: () =>
+            showRequestElevationDialog(ffi.sessionId, ffi.dialogManager),
+        child: Text(translate('Request Elevation')),
+      ));
+    }
+    if (rows.isEmpty) rows.add(_unavailableRow());
+    return _column(rows);
+  }
+
+  Widget _fileClipboardMenu(BuildContext context) {
+    final rows = <Widget>[];
+    final isDefaultConn = ffi.connType == ConnType.defaultConn;
+    if (isDefaultConn && isDesktop) {
+      rows.add(MenuButton(
+        ffi: ffi,
+        onPressed: () => _connectWithToken(context, isFileTransfer: true),
+        child: Text(translate('Transfer file')),
+      ));
+    }
+    final controls = toolbarControls(context, id, ffi);
+    final paste =
+        _controlByAction(controls, kShortcutActionSendClipboardKeystrokes);
+    if (paste != null) rows.add(paste);
+    final toggles = _DisplayMenu(
+      id: id,
+      ffi: ffi,
+      setFullscreen: widget.setFullscreen,
+      sections: const {_DisplaySection.clipboard},
+    );
+    if (rows.isEmpty) return toggles;
+    return _column([...rows, toggles], withDividers: true);
+  }
+
+  Widget _inputDevicesMenu() {
+    final rows = <Widget>[];
+    if (ffi.connType == ConnType.defaultConn) {
+      rows.add(_DisplayMenu(
+        id: id,
+        ffi: ffi,
+        setFullscreen: widget.setFullscreen,
+        sections: const {_DisplaySection.cursor},
+      ));
+    }
+    final toggles = toolbarKeyboardToggles(ffi);
+    if (toggles.isNotEmpty) {
+      rows.add(_column(toggles
+          .map((e) => CkbMenuButton(
+                value: e.value,
+                onChanged: e.onChanged,
+                child: e.child,
+                ffi: ffi,
+              ))
+          .toList()));
+    }
+    if (rows.isEmpty) rows.add(_unavailableRow());
+    return _column(rows, withDividers: true);
+  }
+
+  Widget _toolsMenu(BuildContext context, {required bool primary}) {
+    final rows = <Widget>[];
+    final isDefaultConn = ffi.connType == ConnType.defaultConn;
+    final controls = toolbarControls(context, id, ffi);
+    if (primary) {
+      final recordingAvailable =
+          bind.mainGetLocalOption(key: kOptionHideRecordingButton) != 'Y' &&
+              (ffi.recordingModel.start ||
+                  ffiModel.permissions['recording'] != false);
+      if (recordingAvailable) {
+        rows.add(MenuButton(
+          ffi: ffi,
+          onPressed: () => ffi.recordingModel.toggle(),
+          child: Text(translate(ffi.recordingModel.start
+              ? 'Stop session recording'
+              : 'Start session recording')),
+        ));
+      }
+      final screenshot = _controlByAction(controls, kShortcutActionScreenshot);
+      if (screenshot != null) rows.add(screenshot);
+      if (isDefaultConn && isDesktop) {
+        final terminal = _connectRow(
+          context,
+          label: 'Terminal (beta)',
+          isTerminal: true,
+          enabled: bind.mainGetBuildinOption(key: kOptionHideToolbarTerminal) !=
+                  'Y' &&
+              !isTerminalMenuHidden(),
+        );
+        if (terminal != null) rows.add(terminal);
+      }
+      final switchSides =
+          _controlByAction(controls, kShortcutActionSwitchSides);
+      if (switchSides != null) rows.add(switchSides);
+      if (isDefaultConn && !bind.isDisableAccount()) {
+        final note = _controlByLabel(controls, 'Note');
+        if (note != null) rows.add(note);
+      }
+    } else {
+      if (isDefaultConn && isDesktop) {
+        final tcp = _connectRow(
+          context,
+          label: 'TCP tunneling',
+          isTcpTunneling: true,
+          enabled:
+              bind.mainGetBuildinOption(key: kOptionHideToolbarTcpTunneling) !=
+                      'Y' &&
+                  !isTcpTunnelingMenuHidden(),
+        );
+        if (tcp != null) rows.add(tcp);
+        final camera = _connectRow(
+          context,
+          label: 'View camera',
+          isViewCamera: true,
+          enabled:
+              bind.mainGetBuildinOption(key: kOptionHideToolbarViewCamera) !=
+                      'Y' &&
+                  !isViewCameraMenuHidden(),
+        );
+        if (camera != null) rows.add(camera);
+      }
+      final refresh = _controlByAction(controls, kShortcutActionRefresh);
+      if (refresh != null) rows.add(refresh);
+      final ctrlAltDel =
+          _controlByAction(controls, kShortcutActionSendCtrlAltDel);
+      if (ctrlAltDel != null) rows.add(ctrlAltDel);
+      final restart = _controlByAction(controls, kShortcutActionRestartRemote);
+      if (restart != null) rows.add(restart);
+      final insertLock = _controlByAction(controls, kShortcutActionInsertLock);
+      if (insertLock != null) rows.add(insertLock);
+    }
+    if (rows.isEmpty) rows.add(_unavailableRow());
+    return _column(rows);
+  }
+
+  Widget? _connectRow(
+    BuildContext context, {
+    required String label,
+    bool isFileTransfer = false,
+    bool isViewCamera = false,
+    bool isTerminal = false,
+    bool isTcpTunneling = false,
+    required bool enabled,
+  }) {
+    if (!enabled) return null;
+    return MenuButton(
+      ffi: ffi,
+      onPressed: () => _connectWithToken(
+        context,
+        isFileTransfer: isFileTransfer,
+        isViewCamera: isViewCamera,
+        isTerminal: isTerminal,
+        isTcpTunneling: isTcpTunneling,
+      ),
+      child: Text(translate(label)),
+    );
+  }
+
+  /// Opens a second connection to the same peer (file transfer, terminal,
+  /// camera, port forwarding) reusing the current session's connection token,
+  /// the same way the toolbar control menu does.
+  void _connectWithToken(
+    BuildContext context, {
+    bool isFileTransfer = false,
+    bool isViewCamera = false,
+    bool isTcpTunneling = false,
+    bool isTerminal = false,
+  }) {
+    final sessionId = ffi.sessionId;
+    final connToken = bind.sessionGetConnToken(sessionId: sessionId);
+    connect(
+      context,
+      id,
+      loginMethod: bind.sessionGetCommonSync(
+              sessionId: sessionId, key: 'login_method', param: '') ??
+          '',
+      isFileTransfer: isFileTransfer,
+      isViewCamera: isViewCamera,
+      isTerminal: isTerminal,
+      isTcpTunneling: isTcpTunneling,
+      connToken: connToken,
+    );
+  }
+}
+
+/// Live current value of the adaptive tile. Uses a [ValueListenableBuilder] so
+/// the tile updates as soon as [ResolutionAutoFit] applies a new fit, without
+/// rebuilding the whole control center.
+class _AdaptiveTileValue extends StatelessWidget {
+  final String id;
+  final TextStyle? style;
+
+  const _AdaptiveTileValue({Key? key, required this.id, this.style})
+      : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    final listenable = ResolutionAutoFit.find(id)?.state;
+    if (listenable == null) {
+      return Text(
+        adaptiveTileValue(
+          const ResolutionFitState(
+            mode: ResolutionFitMode.followLocal,
+            trigger: ResolutionFitTrigger.realtime,
+          ),
+          translateText: translate,
+        ),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: style,
+      );
+    }
+    return ValueListenableBuilder<ResolutionFitState>(
+      valueListenable: listenable,
+      builder: (context, fit, _) => Text(
+        adaptiveTileValue(fit, translateText: translate),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: style,
+      ),
+    );
+  }
+}
+
+/// Session information panel opened from the "Session info" tiles: what the
+/// connection is, how it performs and which display is being controlled.
+class _SessionInfoPanel extends StatelessWidget {
+  final String id;
+  final FFI ffi;
+
+  const _SessionInfoPanel({Key? key, required this.id, required this.ffi})
+      : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final ffiModel = ffi.ffiModel;
+    final pi = ffiModel.pi;
+    final conn = ConnectionTypeState.find(id);
+    final fingerprint = FingerprintState.find(id);
+    final adaptor = ResolutionAutoFit.find(id);
+    final labelStyle =
+        theme.textTheme.bodySmall?.copyWith(color: theme.hintColor);
+    final valueStyle = theme.textTheme.bodySmall?.copyWith(
+      fontWeight: FontWeight.w500,
+    );
+    Widget row(String label, String value) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 92,
+              child: Text(translate(label), style: labelStyle),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                value.isEmpty ? '-' : value,
+                style: valueStyle,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return SizedBox(
+      width: 300,
+      child: Obx(() {
+        final secure = conn.secure.value == ConnectionType.strSecure;
+        final direct = conn.direct.value == ConnectionType.strDirect;
+        final connectionText = conn.isValid()
+            ? getConnectionText(secure, direct, conn.stream_type.value)
+            : translate('Not available');
+        final fit = adaptor?.state.value ??
+            const ResolutionFitState(
+              mode: ResolutionFitMode.followLocal,
+              trigger: ResolutionFitTrigger.realtime,
+            );
+        final scale = pi.scaleOfDisplay(pi.currentDisplay);
+        final rect = ffiModel.rect;
+        final resolution = rect == null || scale <= 0
+            ? '-'
+            : '${(rect.width / scale).round()}×${(rect.height / scale).round()}';
+        final data = ffi.qualityMonitorModel.data;
+        final platformVersion =
+            [pi.platform, pi.version].where((e) => e.isNotEmpty).join(' ');
+        final fp = fingerprint.value;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            row('Connection', connectionText),
+            row('ID', ffi.id),
+            row('Peer', platformVersion),
+            row('Resolution', resolution),
+            row('Adaptive', adaptiveTileValue(fit, translateText: translate)),
+            if (data.codecFormat != null && data.codecFormat!.isNotEmpty)
+              row('Codec', data.codecFormat!),
+            if (data.delay != null && data.delay!.isNotEmpty)
+              row('Delay', data.delay!),
+            if (data.speed != null && data.speed!.isNotEmpty)
+              row('Speed', data.speed!),
+            if (data.fps != null && data.fps!.isNotEmpty) row('FPS', data.fps!),
+            row(
+              'Privacy mode',
+              translate(PrivacyModeState.find(id).isNotEmpty ? 'On' : 'Off'),
+            ),
+            row('Fingerprint', fp.isEmpty ? 'N/A' : fp),
+          ],
+        );
+      }),
+    );
   }
 }
 
@@ -1974,23 +2948,54 @@ class ScreenAdjustor {
   }
 }
 
+/// Sections of the session-settings panel. The A3 control center opens only
+/// the section(s) a tile is responsible for, so every tile leads to a short,
+/// focused panel instead of one giant list.
+class _DisplaySection {
+  static const view = 'view';
+  static const codec = 'codec';
+  static const cursor = 'cursor';
+  static const displayToggles = 'display_toggles';
+  static const audio = 'audio';
+  static const clipboard = 'clipboard';
+  static const session = 'session';
+  static const privacy = 'privacy';
+
+  static const all = <String>{
+    view,
+    codec,
+    cursor,
+    displayToggles,
+    audio,
+    clipboard,
+    session,
+    privacy,
+  };
+}
+
 class _DisplayMenu extends StatefulWidget {
   final String id;
   final FFI ffi;
   final Function(bool) setFullscreen;
-  const _DisplayMenu(
-      {required this.id, required this.ffi, required this.setFullscreen});
+  final Set<String> sections;
+
+  const _DisplayMenu({
+    required this.id,
+    required this.ffi,
+    required this.setFullscreen,
+    this.sections = _DisplaySection.all,
+  });
 
   @override
   State<_DisplayMenu> createState() => _DisplayMenuState();
 }
 
-/// Rows of the "More display settings" submenu inside the Control Center.
-/// Only the settings that are not already top-level Control Center entries
-/// live here: view/scroll mode, codec, cursor, audio, clipboard, lock,
-/// multi-monitor and privacy.
+/// Rows of the session-settings panels inside the Control Center: view/scroll
+/// mode, codec, cursor, audio, clipboard, lock, multi-monitor and privacy.
+/// Which rows are shown is controlled by [sections].
 class _DisplayMenuState extends State<_DisplayMenu> {
   final RxInt _customPercent = 100.obs;
+  Future<List<TToggleMenu>>? _togglesFuture;
   late final ScreenAdjustor _screenAdjustor = ScreenAdjustor(
     id: widget.id,
     ffi: widget.ffi,
@@ -2019,18 +3024,55 @@ class _DisplayMenuState extends State<_DisplayMenu> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final menuChildren = <Widget>[
-      _screenAdjustor.adjustWindow(context),
-      viewStyle(customPercent: _customPercent),
-      scrollStyle(colorScheme),
-      codec(),
-      if (ffi.connType == ConnType.defaultConn) cursorToggles(),
-      Divider(),
-      toggles(),
-    ];
+    final has = widget.sections.contains;
+    final sections = <Widget>[];
+    if (has(_DisplaySection.view)) {
+      sections.add(Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _screenAdjustor.adjustWindow(context),
+          viewStyle(customPercent: _customPercent),
+          scrollStyle(colorScheme),
+        ],
+      ));
+    }
+    if (has(_DisplaySection.codec)) {
+      sections.add(codec());
+    }
+    if (has(_DisplaySection.cursor) && ffi.connType == ConnType.defaultConn) {
+      sections.add(cursorToggles());
+    }
+    if (has(_DisplaySection.displayToggles)) {
+      sections.add(_toggleSection((e) {
+        final actionId = e.actionId;
+        return actionId == null ||
+            actionId == kShortcutActionToggleQualityMonitor ||
+            actionId == kShortcutActionToggleTrueColor;
+      }));
+    }
+    if (has(_DisplaySection.audio)) {
+      sections.add(
+          _toggleSection((e) => e.actionId == kShortcutActionToggleMute));
+    }
+    if (has(_DisplaySection.clipboard)) {
+      sections.add(_toggleSection((e) =>
+          e.actionId == kShortcutActionToggleEnableFileCopyPaste ||
+          e.actionId == kShortcutActionToggleDisableClipboard));
+    }
+    if (has(_DisplaySection.session)) {
+      sections.add(_toggleSection(
+          (e) => e.actionId == kShortcutActionToggleLockAfterSessionEnd));
+    }
+    final menuChildren = <Widget>[];
+    for (final section in sections) {
+      if (menuChildren.isNotEmpty) menuChildren.add(Divider());
+      menuChildren.add(section);
+    }
     // privacy mode
     final privacyModeState = PrivacyModeState.find(id);
-    if (ffi.connType == ConnType.defaultConn &&
+    if (has(_DisplaySection.privacy) &&
+        ffi.connType == ConnType.defaultConn &&
         (pi.features.privacyMode || privacyModeState.isNotEmpty) &&
         (ffiModel.keyboard || privacyModeState.isNotEmpty)) {
       final privacyModeList =
@@ -2062,6 +3104,28 @@ class _DisplayMenuState extends State<_DisplayMenu> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: menuChildren,
     );
+  }
+
+  /// Toggles of [toolbarDisplayToggle] matching [test]. The full helper is
+  /// still called once so shortcut registration stays complete, then only the
+  /// relevant rows are shown for this section.
+  Widget _toggleSection(bool Function(TToggleMenu) test) {
+    return futureBuilder(
+        future: _togglesFuture ??= toolbarDisplayToggle(context, id, ffi),
+        hasData: (data) {
+          final v = (data as List<TToggleMenu>).where(test).toList();
+          if (v.isEmpty) return Offstage();
+          return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: v
+                  .map((e) => CkbMenuButton(
+                      value: e.value,
+                      onChanged: e.onChanged,
+                      child: e.child,
+                      ffi: ffi))
+                  .toList());
+        });
   }
 
   viewStyle({required RxInt customPercent}) {
@@ -2234,26 +3298,9 @@ class _DisplayMenuState extends State<_DisplayMenu> {
         hasData: (data) {
           final v = data as List<TToggleMenu>;
           if (v.isEmpty) return Offstage();
-          return Column(children: [
-            Divider(),
-            ...v
-                .map((e) => CkbMenuButton(
-                    value: e.value,
-                    onChanged: e.onChanged,
-                    child: e.child,
-                    ffi: ffi))
-                .toList(),
-          ]);
-        });
-  }
-
-  toggles() {
-    return futureBuilder(
-        future: toolbarDisplayToggle(context, id, ffi),
-        hasData: (data) {
-          final v = data as List<TToggleMenu>;
-          if (v.isEmpty) return Offstage();
           return Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: v
                   .map((e) => CkbMenuButton(
                       value: e.value,
