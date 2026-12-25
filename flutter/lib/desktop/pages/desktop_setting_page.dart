@@ -1668,7 +1668,6 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
         _OptionCheckBox(context, 'allow-only-conn-window-open-tip',
             'allow-only-conn-window-open',
             reverse: false, enabled: enabled),
-      if (bind.mainIsInstalled() && !isUnlockPinDisabled()) unlockPin()
     ]);
   }
 
@@ -1962,40 +1961,6 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
       }(),
     ];
   }
-
-  Widget unlockPin() {
-    bool enabled = !locked;
-    RxString unlockPin = bind.mainGetUnlockPin().obs;
-    update() async {
-      unlockPin.value = bind.mainGetUnlockPin();
-    }
-
-    onChanged(bool? checked) async {
-      changeUnlockPinDialog(unlockPin.value, update);
-    }
-
-    final isOptFixed = isOptionFixed(kOptionWhitelist);
-    return GestureDetector(
-      child: Obx(() => Row(
-            children: [
-              Checkbox(
-                      value: unlockPin.isNotEmpty,
-                      onChanged: enabled && !isOptFixed ? onChanged : null)
-                  .marginOnly(right: 5),
-              Expanded(
-                  child: Text(
-                translate('Unlock with PIN'),
-                style: TextStyle(color: disabledTextColor(context, enabled)),
-              ))
-            ],
-          )),
-      onTap: enabled
-          ? () {
-              onChanged(!unlockPin.isNotEmpty);
-            }
-          : null,
-    ).marginOnly(left: _kCheckBoxLeftMargin);
-  }
 }
 
 class _Network extends StatefulWidget {
@@ -2008,24 +1973,15 @@ class _Network extends StatefulWidget {
 class _NetworkState extends State<_Network> with AutomaticKeepAliveClientMixin {
   @override
   bool get wantKeepAlive => true;
-  bool locked = !isWeb && bind.mainIsInstalled();
 
   final scrollController = ScrollController();
 
   @override
   Widget build(BuildContext context) {
     super.build(context);
+    // Network settings are always editable; no install-time unlock gate.
     return ListView(controller: scrollController, children: [
-      _lock(locked, 'Unlock Network Settings', () {
-        locked = false;
-        setState(() => {});
-      }),
-      preventMouseKeyBuilder(
-        block: locked,
-        child: Column(children: [
-          network(context),
-        ]),
-      ),
+      network(context),
     ]).marginOnly(bottom: _kListViewBottomMargin);
   }
 
@@ -2085,7 +2041,6 @@ class _NetworkState extends State<_Network> with AutomaticKeepAliveClientMixin {
       return ListTile(
         leading: Icon(icon, color: _accentColor),
         title: titleWidget,
-        enabled: !locked,
         onTap: onTap,
         trailing: trailing,
         shape: RoundedRectangleBorder(
@@ -2106,7 +2061,7 @@ class _NetworkState extends State<_Network> with AutomaticKeepAliveClientMixin {
           tooltipMessage: tooltipMessage,
           trailing: Switch(
             value: mainGetBoolOptionSync(optionKey),
-            onChanged: locked || isOptionFixed(optionKey)
+            onChanged: isOptionFixed(optionKey)
                 ? null
                 : (value) {
                     mainSetBoolOption(optionKey, value);
@@ -2174,7 +2129,7 @@ class _NetworkState extends State<_Network> with AutomaticKeepAliveClientMixin {
                                         key: kOptionDisableUdp) ==
                                     'Y',
                                 onChanged:
-                                    locked || isOptionFixed(kOptionDisableUdp)
+                                    isOptionFixed(kOptionDisableUdp)
                                         ? null
                                         : (value) async {
                                             await bind.mainSetOption(
@@ -3351,50 +3306,6 @@ Widget _SubLabeledWidget(BuildContext context, String label, Widget child,
       child,
     ],
   ).marginOnly(left: _kContentHSubMargin);
-}
-
-Widget _lock(
-  bool locked,
-  String label,
-  Function() onUnlock,
-) {
-  return Offstage(
-      offstage: !locked,
-      child: Row(
-        children: [
-          Flexible(
-            child: SizedBox(
-              width: _kCardFixedWidth,
-              child: Card(
-                child: ElevatedButton(
-                  child: SizedBox(
-                      height: 25,
-                      child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const Icon(
-                              Icons.security_sharp,
-                              size: 20,
-                            ),
-                            Text(translate(label)).marginOnly(left: 5),
-                          ]).marginSymmetric(vertical: 2)),
-                  onPressed: () async {
-                    final unlockPin = bind.mainGetUnlockPin();
-                    if (unlockPin.isEmpty || isUnlockPinDisabled()) {
-                      bool checked = await callMainCheckSuperUserPermission();
-                      if (checked) {
-                        onUnlock();
-                      }
-                    } else {
-                      checkUnlockPinDialog(unlockPin, onUnlock);
-                    }
-                  },
-                ).marginSymmetric(horizontal: 2, vertical: 4),
-              ).marginOnly(left: _kCardLeftMargin),
-            ).marginOnly(top: 10),
-          ),
-        ],
-      ));
 }
 
 _LabeledTextField(

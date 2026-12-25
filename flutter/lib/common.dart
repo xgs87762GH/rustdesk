@@ -4035,9 +4035,6 @@ bool isChangePermanentPasswordDisabled() =>
 bool isChangeIdDisabled() =>
     bind.mainGetBuildinOption(key: kOptionDisableChangeId) == 'Y';
 
-bool isUnlockPinDisabled() =>
-    bind.mainGetBuildinOption(key: kOptionDisableUnlockPin) == 'Y';
-
 bool? _isCustomClient;
 bool get isCustomClient {
   _isCustomClient ??= bind.isCustomClient();
