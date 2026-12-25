@@ -872,6 +872,8 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Smooth, clear or custom bitrate", "流畅、清晰或自定义码率"),
         ("Fit the picture or change the controlled PC's resolution", "调整画面缩放，或修改被控端分辨率"),
         ("End this remote session", "结束本次远程控制"),
+        ("More display settings", "更多显示设置"),
+        ("View mode, scroll, codec, cursor, audio, clipboard and privacy", "画面缩放、滚动、编码、鼠标、声音、剪贴板和隐私"),
         ("Only scales the picture to fit your window; the controlled PC's resolution is not changed (recommended)", "只缩放本端画面来适应窗口，不修改被控端分辨率（推荐）"),
         ("Sets the controlled PC to your screen's resolution; restored automatically when you disconnect", "把被控端分辨率改成与本端屏幕一致，退出远程时自动恢复原分辨率"),
         ("Never changes the controlled PC's display settings", "不修改被控端的显示设置"),

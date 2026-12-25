@@ -16,6 +16,7 @@ void main() {
     expect(spec.exposesAdaptiveSettings, isTrue);
     final ids = spec.entries().map((e) => e.id).toList();
     expect(ids, contains('window_adaptive'));
+    expect(ids, contains('more_display'));
     expect(ids, contains('fullscreen'));
     expect(ids, contains('close'));
   });

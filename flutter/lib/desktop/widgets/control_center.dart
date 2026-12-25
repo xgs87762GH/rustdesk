@@ -74,6 +74,14 @@ class ControlCenterSpec {
           hasSubmenu: true,
         ),
       ],
+      const ControlCenterEntry(
+        id: 'more_display',
+        label: 'More display settings',
+        description:
+            'View mode, scroll, codec, cursor, audio, clipboard and privacy',
+        icon: Icons.tune,
+        hasSubmenu: true,
+      ),
       ControlCenterEntry(
         id: 'fullscreen',
         label: isFullscreen ? 'Exit fullscreen' : 'Fullscreen',

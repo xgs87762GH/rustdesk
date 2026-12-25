@@ -852,15 +852,9 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
         closeConnection(id: widget.id);
       },
     ));
-    if (bind.mainGetBuildinOption(key: kOptionHideToolbarDisplaySettings) !=
-        'Y') {
-      toolbarItems.add(_DisplayMenu(
-        id: widget.id,
-        ffi: widget.ffi,
-        state: widget.state,
-        setFullscreen: _setFullscreen,
-      ));
-    }
+    // The old top-level Display Settings button has moved into the Control
+    // Center ("More display settings"). Keeping a second monitor-shaped icon
+    // next to the Control Center made users open the old menu by mistake.
     // Do not show keyboard for camera connection type.
     if (widget.ffi.connType == ConnType.defaultConn &&
         bind.mainGetBuildinOption(key: kOptionHideToolbarKeyboardSettings) !=
@@ -1414,7 +1408,7 @@ class _ControlCenterMenu extends StatelessWidget {
     final entries = _spec().entries();
     return _IconSubmenuButton(
       tooltip: 'Control Center',
-      svg: "assets/display.svg",
+      svg: "assets/control_center.svg",
       color: _ToolbarTheme.blueColor,
       hoverColor: _ToolbarTheme.hoverBlueColor,
       ffi: ffi,
@@ -1494,6 +1488,7 @@ class _ControlCenterMenu extends StatelessWidget {
           id: id,
           ffi: ffi,
           screenAdjustor: _screenAdjustor,
+          embedded: true,
         );
         // _ResolutionsMenu renders Offstage when the session lacks keyboard
         // permission or a resolution list. In the control center that would
@@ -1519,6 +1514,10 @@ class _ControlCenterMenu extends StatelessWidget {
         return [resolutions];
       case 'virtual_display':
         return getVirtualDisplayMenuChildren(ffi, id, null);
+      case 'more_display':
+        return [
+          _DisplayMenu(id: id, ffi: ffi, setFullscreen: setFullscreen),
+        ];
       default:
         return null;
     }
@@ -1978,18 +1977,18 @@ class ScreenAdjustor {
 class _DisplayMenu extends StatefulWidget {
   final String id;
   final FFI ffi;
-  final ToolbarState state;
   final Function(bool) setFullscreen;
   const _DisplayMenu(
-      {required this.id,
-      required this.ffi,
-      required this.state,
-      required this.setFullscreen});
+      {required this.id, required this.ffi, required this.setFullscreen});
 
   @override
   State<_DisplayMenu> createState() => _DisplayMenuState();
 }
 
+/// Rows of the "More display settings" submenu inside the Control Center.
+/// Only the settings that are not already top-level Control Center entries
+/// live here: view/scroll mode, codec, cursor, audio, clipboard, lock,
+/// multi-monitor and privacy.
 class _DisplayMenuState extends State<_DisplayMenu> {
   final RxInt _customPercent = 100.obs;
   late final ScreenAdjustor _screenAdjustor = ScreenAdjustor(
@@ -1998,8 +1997,6 @@ class _DisplayMenuState extends State<_DisplayMenu> {
     cbExitFullscreen: () => widget.setFullscreen(false),
   );
 
-  int get windowId => stateGlobal.windowId;
-  Map<String, bool> get perms => widget.ffi.ffiModel.permissions;
   PeerInfo get pi => widget.ffi.ffiModel.pi;
   FfiModel get ffiModel => widget.ffi.ffiModel;
   FFI get ffi => widget.ffi;
@@ -2022,68 +2019,48 @@ class _DisplayMenuState extends State<_DisplayMenu> {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    menuChildrenGetter(_IconSubmenuButtonState state) {
-      final menuChildren = <Widget>[
-        _screenAdjustor.adjustWindow(context),
-        if (ffi.connType == ConnType.defaultConn)
-          _ResolutionsMenu(
-            id: widget.id,
-            ffi: widget.ffi,
-            screenAdjustor: _screenAdjustor,
-          ),
-        viewStyle(customPercent: _customPercent),
-        scrollStyle(state, colorScheme),
-        imageQuality(),
-        codec(),
-        if (showVirtualDisplayMenu(ffi) && ffi.connType == ConnType.defaultConn)
+    final menuChildren = <Widget>[
+      _screenAdjustor.adjustWindow(context),
+      viewStyle(customPercent: _customPercent),
+      scrollStyle(colorScheme),
+      codec(),
+      if (ffi.connType == ConnType.defaultConn) cursorToggles(),
+      Divider(),
+      toggles(),
+    ];
+    // privacy mode
+    final privacyModeState = PrivacyModeState.find(id);
+    if (ffi.connType == ConnType.defaultConn &&
+        (pi.features.privacyMode || privacyModeState.isNotEmpty) &&
+        (ffiModel.keyboard || privacyModeState.isNotEmpty)) {
+      final privacyModeList =
+          toolbarPrivacyMode(privacyModeState, context, id, ffi);
+      if (privacyModeList.length == 1) {
+        menuChildren.add(CkbMenuButton(
+            value: privacyModeList[0].value,
+            onChanged: privacyModeList[0].onChanged,
+            child: privacyModeList[0].child,
+            ffi: ffi));
+      } else if (privacyModeList.length > 1) {
+        menuChildren.addAll([
+          Divider(),
           _SubmenuButton(
-            ffi: widget.ffi,
-            menuChildren: getVirtualDisplayMenuChildren(ffi, id, null),
-            child: Text(translate("Virtual display")),
-          ),
-        if (ffi.connType == ConnType.defaultConn) cursorToggles(),
-        Divider(),
-        toggles(),
-      ];
-      // privacy mode
-      final privacyModeState = PrivacyModeState.find(id);
-      if (ffi.connType == ConnType.defaultConn &&
-          (pi.features.privacyMode || privacyModeState.isNotEmpty) &&
-          (ffiModel.keyboard || privacyModeState.isNotEmpty)) {
-        final privacyModeList =
-            toolbarPrivacyMode(privacyModeState, context, id, ffi);
-        if (privacyModeList.length == 1) {
-          menuChildren.add(CkbMenuButton(
-              value: privacyModeList[0].value,
-              onChanged: privacyModeList[0].onChanged,
-              child: privacyModeList[0].child,
-              ffi: ffi));
-        } else if (privacyModeList.length > 1) {
-          menuChildren.addAll([
-            Divider(),
-            _SubmenuButton(
-                ffi: widget.ffi,
-                child: Text(translate('Privacy mode')),
-                menuChildren: privacyModeList
-                    .map((e) => CkbMenuButton(
-                        value: e.value,
-                        onChanged: e.onChanged,
-                        child: e.child,
-                        ffi: ffi))
-                    .toList()),
-          ]);
-        }
+              ffi: widget.ffi,
+              child: Text(translate('Privacy mode')),
+              menuChildren: privacyModeList
+                  .map((e) => CkbMenuButton(
+                      value: e.value,
+                      onChanged: e.onChanged,
+                      child: e.child,
+                      ffi: ffi))
+                  .toList()),
+        ]);
       }
-      return menuChildren;
     }
-
-    return _IconSubmenuButton(
-      tooltip: 'Display Settings',
-      svg: "assets/display.svg",
-      ffi: widget.ffi,
-      color: _ToolbarTheme.blueColor,
-      hoverColor: _ToolbarTheme.hoverBlueColor,
-      menuChildrenGetter: menuChildrenGetter,
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: menuChildren,
     );
   }
 
@@ -2147,7 +2124,7 @@ class _DisplayMenuState extends State<_DisplayMenu> {
     });
   }
 
-  scrollStyle(_IconSubmenuButtonState state, ColorScheme colorScheme) {
+  scrollStyle(ColorScheme colorScheme) {
     return futureBuilder(future: () async {
       final viewStyle =
           await bind.sessionGetViewStyle(sessionId: ffi.sessionId) ?? '';
@@ -2173,7 +2150,7 @@ class _DisplayMenuState extends State<_DisplayMenu> {
         await bind.sessionSetScrollStyle(
             sessionId: ffi.sessionId, value: value);
         widget.ffi.canvasModel.updateScrollStyle();
-        state.setState(() {});
+        setState(() {});
       }
 
       onChangeEdgeScrollEdgeThickness(double? value) async {
@@ -2182,7 +2159,7 @@ class _DisplayMenuState extends State<_DisplayMenu> {
         await bind.sessionSetEdgeScrollEdgeThickness(
             sessionId: ffi.sessionId, value: newThickness);
         widget.ffi.canvasModel.updateEdgeScrollEdgeThickness(newThickness);
-        state.setState(() {});
+        setState(() {});
       }
 
       return Obx(() => Column(children: [
@@ -2228,26 +2205,6 @@ class _DisplayMenuState extends State<_DisplayMenu> {
             Divider(),
           ]));
     });
-  }
-
-  imageQuality() {
-    return futureBuilder(
-        future: toolbarImageQuality(context, widget.id, widget.ffi),
-        hasData: (data) {
-          final v = data as List<TRadioMenu<String>>;
-          return _SubmenuButton(
-            ffi: widget.ffi,
-            child: Text(translate('Image Quality')),
-            menuChildren: v
-                .map((e) => RdoMenuButton<String>(
-                    value: e.value,
-                    groupValue: e.groupValue,
-                    onChanged: e.onChanged,
-                    child: e.child,
-                    ffi: ffi))
-                .toList(),
-          );
-        });
   }
 
   codec() {
@@ -2485,11 +2442,16 @@ class _ResolutionsMenu extends StatefulWidget {
   final FFI ffi;
   final ScreenAdjustor screenAdjustor;
 
+  /// When true the adaptive rows are returned directly (for the Control Center
+  /// submenu) instead of wrapping them in another "Window & adaptive" button.
+  final bool embedded;
+
   _ResolutionsMenu({
     Key? key,
     required this.id,
     required this.ffi,
     required this.screenAdjustor,
+    this.embedded = false,
   }) : super(key: key);
 
   @override
@@ -2541,9 +2503,7 @@ class _ResolutionsMenuState extends State<_ResolutionsMenu> {
     _setGroupValue();
     final followScreen = _groupValue == _kFollowScreenValue;
     final canRestore = widget.ffi.pendingRemoteResolutionRestore() != null;
-    return _SubmenuButton(
-      ffi: widget.ffi,
-      menuChildren: <Widget>[
+    final items = <Widget>[
         _fitStatusTile(context),
         Divider(),
         // Adaptive modes, each with a plain-language description of what it
@@ -2586,7 +2546,17 @@ class _ResolutionsMenuState extends State<_ResolutionsMenu> {
         if (isVirtualDisplay || resolutions.length > 1) Divider(),
         if (isVirtualDisplay) _customResolutionMenuButton(context, true),
         ..._supportedResolutionMenuButtons(),
-      ],
+    ];
+    if (widget.embedded) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: items,
+      );
+    }
+    return _SubmenuButton(
+      ffi: widget.ffi,
+      menuChildren: items,
       child: Text(translate("Window & adaptive")),
     );
   }
