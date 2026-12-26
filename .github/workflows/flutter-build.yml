@@ -953,7 +953,9 @@ jobs:
           - {
               arch: aarch64,
               target: aarch64-apple-ios,
-              os: macos-latest,
+              # Build on Intel to avoid the arm64 macOS runner shortage; Xcode
+              # cross-compiles arm64 iOS fine from Intel.
+              os: macos-26-intel,
               vcpkg-triplet: arm64-ios,
             }
     steps:
@@ -995,10 +997,18 @@ jobs:
 
       - name: Install vcpkg dependencies
         run: |
-          if ! $VCPKG_ROOT/vcpkg \
-            install \
-            --triplet ${{ matrix.job.vcpkg-triplet }} \
-            --x-install-root="$VCPKG_ROOT/installed"; then
+          for attempt in 1 2 3 4; do
+            if $VCPKG_ROOT/vcpkg \
+              install \
+              --triplet ${{ matrix.job.vcpkg-triplet }} \
+              --x-install-root="$VCPKG_ROOT/installed"; then
+              installed=1
+              break
+            fi
+            echo "vcpkg install failed (attempt $attempt/4), retrying..."
+            sleep 10
+          done
+          if [ "${installed:-0}" != "1" ]; then
             find "${VCPKG_ROOT}/" -name "*.log" | while read -r _1; do
               echo "$_1:"
               echo "======"
@@ -1242,9 +1252,17 @@ jobs:
         env:
           VCPKG_BINARY_SOURCES: ${{ steps.vcpkg-cache.outputs.binary-sources || 'clear' }}
         run: |
-          if ! $VCPKG_ROOT/vcpkg \
-            install \
-            --x-install-root="$VCPKG_ROOT/installed"; then
+          for attempt in 1 2 3 4; do
+            if $VCPKG_ROOT/vcpkg \
+              install \
+              --x-install-root="$VCPKG_ROOT/installed"; then
+              installed=1
+              break
+            fi
+            echo "vcpkg install failed (attempt $attempt/4), retrying..."
+            sleep 10
+          done
+          if [ "${installed:-0}" != "1" ]; then
             find "${VCPKG_ROOT}/" -name "*.log" | while read -r _1; do
               echo "$_1:"
               echo "======"
