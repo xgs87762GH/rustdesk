@@ -1,5 +1,11 @@
 name: Full Flutter CI
 
+# The reused workflow's `generate-sbom` job declares `contents: write`; without
+# this the workflow fails at startup with "nested job is requesting contents:
+# write, but is only allowed contents: read".
+permissions:
+  contents: write
+
 on:
   workflow_dispatch:
   pull_request:

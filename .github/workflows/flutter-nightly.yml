@@ -1,5 +1,10 @@
 name: Flutter Nightly Build
 
+# The reused workflow's nested jobs (generate-sbom, publish-signed-update-metadata)
+# request `contents: write`; without this the scheduled build fails at startup.
+permissions:
+  contents: write
+
 on:
   schedule:
     # schedule build every night
