@@ -837,5 +837,6 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Recognized device ID from clipboard", ""),
         ("Tap where you point to click (left); long-press for right click", ""),
         ("Slide your finger to move the pointer; double-tap for left click, long-press for right click", ""),
+        ("Remote computer is locked", ""),
     ].iter().cloned().collect();
 }

@@ -17,6 +17,7 @@ import 'package:provider/provider.dart';
 import '../../common.dart';
 import '../../common/widgets/overlay.dart';
 import '../../common/widgets/dialog.dart';
+import '../../common/widgets/lock_screen_banner.dart';
 import '../../common/widgets/remote_input.dart';
 import '../../models/input_model.dart';
 import '../../models/model.dart';
@@ -744,6 +745,12 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
               top: 10,
               right: 10,
               child: QualityMonitor(gFFI.qualityMonitorModel),
+            ),
+            Positioned(
+              top: 10,
+              left: 12,
+              right: 12,
+              child: LockScreenBanner(ffi: gFFI),
             ),
             SizedBox(
               width: 0,

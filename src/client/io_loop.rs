@@ -2609,7 +2609,11 @@ impl<T: InvokeUiSession> Remote<T> {
                     }
                 }
                 Some(message::Union::PeerInfo(pi)) => {
-                    self.handler.set_displays(&pi.displays);
+                    // A lock-status-only update carries no displays; skip so it
+                    // does not reset the controller's display list.
+                    if !pi.displays.is_empty() {
+                        self.handler.set_displays(&pi.displays);
+                    }
                     self.handler.set_platform_additions(&pi.platform_additions);
                 }
                 Some(message::Union::ScreenshotResponse(response)) => {

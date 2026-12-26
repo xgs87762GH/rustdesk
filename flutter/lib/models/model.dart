@@ -1484,6 +1484,8 @@ class FfiModel with ChangeNotifier {
       if (platformAdditions != null && platformAdditions != '') {
         try {
           _pi.platformAdditions = json.decode(platformAdditions);
+          _pi.isLogonScreen.value =
+              _pi.platformAdditions[kPlatformAdditionsIsLogonScreen] == true;
         } catch (e) {
           debugPrint('Failed to decode platformAdditions $e');
         }
@@ -1751,6 +1753,10 @@ class FfiModel with ChangeNotifier {
         final updateJson = json.decode(updateData) as Map<String, dynamic>;
         for (final key in updateJson.keys) {
           _pi.platformAdditions[key] = updateJson[key];
+        }
+        if (updateJson.containsKey(kPlatformAdditionsIsLogonScreen)) {
+          _pi.isLogonScreen.value =
+              updateJson[kPlatformAdditionsIsLogonScreen] == true;
         }
         if (!updateJson
             .containsKey(kPlatformAdditionsRustDeskVirtualDisplays)) {
@@ -4653,6 +4659,9 @@ class PeerInfo with ChangeNotifier {
 
   RxInt displaysCount = 0.obs;
   RxBool isSet = false.obs;
+  // Whether the controlled side is on the lock/logon screen; reactive so the
+  // UI can show the hint the moment it changes.
+  RxBool isLogonScreen = false.obs;
 
   bool get isWayland => platformAdditions[kPlatformAdditionsIsWayland] == true;
   bool get isInstalled =>

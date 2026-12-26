@@ -13,6 +13,7 @@ import '../../common/widgets/overlay.dart';
 import '../../common/widgets/remote_input.dart';
 import '../../common.dart';
 import '../../common/widgets/dialog.dart';
+import '../../common/widgets/lock_screen_banner.dart';
 import '../../common/widgets/toolbar.dart';
 import '../../models/model.dart';
 import '../../models/input_model.dart';
@@ -1004,6 +1005,14 @@ class _RemotePageState extends State<RemotePage>
         right: 10,
         child: _buildRawTouchAndPointerRegion(
             QualityMonitor(_ffi.qualityMonitorModel), null, null),
+      ),
+    );
+    paints.add(
+      Positioned(
+        top: 10,
+        left: 12,
+        right: 12,
+        child: LockScreenBanner(ffi: _ffi),
       ),
     );
     return Stack(

@@ -954,5 +954,6 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Recognized device ID from clipboard", "已识别剪贴板中的设备 ID"),
         ("Tap where you point to click (left); long-press for right click", "点哪里，指针就到哪里并点击（左键）；长按为右键"),
         ("Slide your finger to move the pointer; double-tap for left click, long-press for right click", "手指滑动来移动指针；双击为左键，长按为右键"),
+        ("Remote computer is locked", "远程电脑已锁屏"),
     ].iter().cloned().collect();
 }

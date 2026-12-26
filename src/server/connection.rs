@@ -423,6 +423,10 @@ pub struct Connection<'a> {
     network_delay: u32,
     lock_after_session_end: bool,
     show_remote_cursor: bool,
+    // Last lock/logon-screen state reported to the controller; used to push an
+    // update only when it changes.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    last_lock_status: Option<bool>,
     // by peer
     ip: String,
     // by peer
@@ -663,6 +667,8 @@ impl Connection<'_> {
             network_delay: 0,
             lock_after_session_end: false,
             show_remote_cursor: false,
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            last_lock_status: None,
             follow_remote_cursor: false,
             follow_remote_window: false,
             multi_ui_session: false,
@@ -1290,6 +1296,8 @@ impl Connection<'_> {
                     conn.file_remove_log_control.on_timer().drain(..).map(|x| conn.send_to_cm(x)).count();
                     #[cfg(feature = "hwcodec")]
                     conn.update_supported_encoding();
+                    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                    conn.report_lock_status_if_changed().await;
                 }
                 _ = test_delay_timer.tick() => {
                     if last_recv_time.elapsed() >= SEC30 {
@@ -1974,6 +1982,32 @@ impl Connection<'_> {
         }
     }
 
+    // Pushes a mid-session `PeerInfo` update carrying the current lock/logon
+    // state, so the controller can show the "remote is locked" hint. Reuses the
+    // `platform_additions` JSON field, so no protocol change is required.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    async fn report_lock_status_if_changed(&mut self) {
+        // The login response already carries the initial value; only push
+        // changes once the peer is authorized.
+        if !self.authorized {
+            return;
+        }
+        let locked = crate::platform::is_logon_screen();
+        if self.last_lock_status == Some(locked) {
+            return;
+        }
+        self.last_lock_status = Some(locked);
+        let mut platform_additions = serde_json::Map::new();
+        platform_additions.insert("is_logon_screen".into(), json!(locked));
+        let pi = PeerInfo {
+            platform_additions: serde_json::to_string(&platform_additions).unwrap_or_default(),
+            ..Default::default()
+        };
+        let mut msg_out = Message::new();
+        msg_out.set_peer_info(pi);
+        self.send(msg_out).await;
+    }
+
     // Returns whether this connection should be kept alive.
     // `true` does not necessarily mean authorization succeeded (e.g. REQUIRE_2FA case).
     async fn send_logon_response_and_keep_alive(&mut self) -> bool {
@@ -2153,6 +2187,14 @@ impl Connection<'_> {
         #[cfg(target_os = "macos")]
         if camera::is_camera_supported() {
             platform_additions.insert("support_view_camera".into(), json!(true));
+        }
+
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        {
+            platform_additions.insert(
+                "is_logon_screen".into(),
+                json!(crate::platform::is_logon_screen()),
+            );
         }
 
         #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]
