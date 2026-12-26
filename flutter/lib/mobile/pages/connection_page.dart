@@ -48,6 +48,9 @@ class _ConnectionPageState extends State<ConnectionPage> {
 
   StreamSubscription? _uniLinksSubscription;
 
+  /// Verification code recognized by smart paste, passed along on connect.
+  String? _smartPasteVerificationCode;
+
   // https://github.com/flutter/flutter/issues/157244
   Iterable<Peer> _autocompleteOpts = [];
 
@@ -64,17 +67,31 @@ class _ConnectionPageState extends State<ConnectionPage> {
     super.initState();
     _allPeersLoader.init(setState);
     _idFocusNode.addListener(onFocusChanged);
-    if (_idController.text.isEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) async {
+    Get.put<TextEditingController>(_idEditingController);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (_idController.text.isEmpty) {
         final lastRemoteId = await bind.mainGetLastRemoteId();
         if (lastRemoteId != _idController.id) {
           setState(() {
             _idController.id = lastRemoteId;
           });
         }
-      });
-    }
-    Get.put<TextEditingController>(_idEditingController);
+      }
+      await _trySmartPaste();
+    });
+  }
+
+  /// Recognizes a shared assist invite from the clipboard and fills the device
+  /// ID, leaving any user-entered ID untouched.
+  Future<void> _trySmartPaste() async {
+    if (!mounted || _idController.text.isNotEmpty) return;
+    final match = await readSmartPasteFromClipboard();
+    if (match == null || !mounted) return;
+    setState(() {
+      _idController.id = match.deviceId;
+      _smartPasteVerificationCode = match.verificationCode;
+    });
+    showToast(translate('Recognized device ID from clipboard'));
   }
 
   @override
@@ -123,7 +140,8 @@ class _ConnectionPageState extends State<ConnectionPage> {
   /// Connects to the selected peer.
   void onConnect() {
     var id = _idController.id;
-    connect(context, id);
+    connect(context, id, password: _smartPasteVerificationCode);
+    _smartPasteVerificationCode = null;
   }
 
   void onFocusChanged() {
@@ -254,6 +272,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
                         // keyboardType: TextInputType.number,
                         onChanged: (String text) {
                           _idController.id = text;
+                          _smartPasteVerificationCode = null;
                         },
                         style: const TextStyle(
                           fontFamily: 'WorkSans',

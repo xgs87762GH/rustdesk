@@ -226,25 +226,42 @@ class _ConnectionPageState extends State<ConnectionPage>
 
   final _menuOpen = false.obs;
 
+  /// Verification code recognized by smart paste, passed along on connect.
+  String? _smartPasteVerificationCode;
+
   @override
   void initState() {
     super.initState();
     _allPeersLoader.init(setState);
     _idFocusNode.addListener(onFocusChanged);
-    if (_idController.text.isEmpty) {
-      WidgetsBinding.instance.addPostFrameCallback((_) async {
+    Get.put<TextEditingController>(_idEditingController);
+    Get.put<IDTextEditingController>(_idController);
+    windowManager.addListener(this);
+    uuFocusRemoteIdRequest.addListener(_onUuFocusRequest);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (_idController.text.isEmpty) {
         final lastRemoteId = await bind.mainGetLastRemoteId();
         if (lastRemoteId != _idController.id) {
           setState(() {
             _idController.id = lastRemoteId;
           });
         }
-      });
-    }
-    Get.put<TextEditingController>(_idEditingController);
-    Get.put<IDTextEditingController>(_idController);
-    windowManager.addListener(this);
-    uuFocusRemoteIdRequest.addListener(_onUuFocusRequest);
+      }
+      await _trySmartPaste();
+    });
+  }
+
+  /// Recognizes a shared assist invite from the clipboard and fills the device
+  /// ID, leaving any user-entered ID untouched.
+  Future<void> _trySmartPaste() async {
+    if (!mounted || _idController.text.isNotEmpty) return;
+    final match = await readSmartPasteFromClipboard();
+    if (match == null || !mounted) return;
+    setState(() {
+      _idController.id = match.deviceId;
+      _smartPasteVerificationCode = match.verificationCode;
+    });
+    showToast(translate('Recognized device ID from clipboard'));
   }
 
   void _onUuFocusRequest() {
@@ -675,7 +692,9 @@ class _ConnectionPageState extends State<ConnectionPage>
         isFileTransfer: isFileTransfer,
         isViewCamera: isViewCamera,
         isTerminal: isTerminal,
-        isTcpTunneling: isTcpTunneling);
+        isTcpTunneling: isTcpTunneling,
+        password: _smartPasteVerificationCode);
+    _smartPasteVerificationCode = null;
   }
 
   MenuEntrySubMenu<String> _requestApprovalMenu(BuildContext context) {
@@ -811,6 +830,7 @@ class _ConnectionPageState extends State<ConnectionPage>
               inputFormatters: [IDTextInputFormatter()],
               onChanged: (v) {
                 _idController.id = v;
+                _smartPasteVerificationCode = null;
               },
               onSubmitted: (_) {
                 onConnect();

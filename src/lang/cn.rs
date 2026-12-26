@@ -951,5 +951,8 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Not available in multi-window sessions", "多窗口会话下不可用"),
         ("The controlling PC has only one display", "本端只有一台显示器"),
         ("Enabling switches the codec to AV1/VP9", "开启后将切换到 AV1/VP9 编码"),
+        ("Recognized device ID from clipboard", "已识别剪贴板中的设备 ID"),
+        ("Tap where you point to click (left); long-press for right click", "点哪里，指针就到哪里并点击（左键）；长按为右键"),
+        ("Slide your finger to move the pointer; double-tap for left click, long-press for right click", "手指滑动来移动指针；双击为左键，长按为右键"),
     ].iter().cloned().collect();
 }

@@ -9,6 +9,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common/formatter/id_formatter.dart';
+import 'package:flutter_hbb/common/smart_paste.dart';
 import 'package:flutter_hbb/desktop/widgets/refresh_wrapper.dart';
 import 'package:flutter_hbb/desktop/widgets/tabbar_widget.dart';
 import 'package:flutter_hbb/main.dart';
@@ -3190,6 +3191,17 @@ void onCopyId(String value) {
   } else {
     showToast(translate("Invalid ID"));
   }
+}
+
+/// Reads the clipboard and, when smart paste is enabled, parses a shared
+/// remote-assistance invite from it. Returns `null` when the feature is turned
+/// off or the clipboard holds no recognizable device ID.
+Future<SmartPasteMatch?> readSmartPasteFromClipboard() async {
+  if (!mainGetLocalBoolOptionSync(kOptionAssistClipboardRecognition)) {
+    return null;
+  }
+  final data = await Clipboard.getData(Clipboard.kTextPlain);
+  return SmartPasteParser.parse(data?.text ?? '');
 }
 
 Future<bool> callMainCheckSuperUserPermission() async {

@@ -121,6 +121,20 @@ class _GestureHelpState extends State<GestureHelp> {
                           });
                         },
                       ),
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6.0),
+                        child: Text(
+                          _touchMode
+                              ? translate(
+                                  "Tap where you point to click (left); long-press for right click")
+                              : translate(
+                                  "Slide your finger to move the pointer; double-tap for left click, long-press for right click"),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                              fontSize: 11,
+                              color: Theme.of(context).hintColor),
+                        ),
+                      ),
                       Transform.translate(
                         offset: const Offset(-10.0, 0.0),
                         child: Row(
