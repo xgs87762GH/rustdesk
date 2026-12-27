@@ -15,6 +15,13 @@ import 'package:provider/provider.dart';
 /// page listens to this and focuses the remote ID input.
 final ValueNotifier<int> uuFocusRemoteIdRequest = ValueNotifier<int>(0);
 
+/// Which main content view the sidebar wants the connection page to show.
+enum UuMainView { home, local, list }
+
+/// Sidebar-driven main view (home device preview / assist local view / device
+/// list). The connection page listens to this and switches its layout.
+final ValueNotifier<UuMainView> uuMainView = ValueNotifier(UuMainView.home);
+
 enum UuSidebarSection { home, settings }
 
 /// Palette shared by the UU Remote style sidebar and settings page.
@@ -120,26 +127,47 @@ class _UuSidebarState extends State<UuSidebar> {
         gFFI.favoritePeersModel.peers.any((p) => p.id == peer.id);
     _selectTab(isFavorite ? 1 : 0);
     gFFI.peerTabModel.selectSingle(peer);
+    uuMainView.value = UuMainView.home;
+    _goHome();
+  }
+
+  void _openListTab(int tab) {
+    _selectTab(tab);
+    gFFI.peerTabModel.clearSelection();
+    uuMainView.value = UuMainView.list;
     _goHome();
   }
 
   void _openAllDevices() {
-    _selectTab(0);
-    gFFI.peerTabModel.clearSelection();
-    _goHome();
+    _openListTab(0);
   }
 
   void _startAssist() {
     _selectTab(0);
     gFFI.peerTabModel.clearSelection();
+    uuMainView.value = UuMainView.local;
     _goHome();
     uuFocusRemoteIdRequest.value++;
   }
 
   void _openFavorites() {
-    _selectTab(1);
-    gFFI.peerTabModel.clearSelection();
-    _goHome();
+    _openListTab(1);
+  }
+
+  void _openRecent() {
+    _openListTab(0);
+  }
+
+  void _openDiscovered() {
+    _openListTab(2);
+  }
+
+  void _openAddressBook() {
+    _openListTab(3);
+  }
+
+  void _openAccessibleDevices() {
+    _openListTab(4);
   }
 
   void _openSettings() {
@@ -149,6 +177,22 @@ class _UuSidebarState extends State<UuSidebar> {
     } else {
       DesktopSettingPage.switch2page(SettingsTabKey.general);
     }
+  }
+
+  int _deviceCount() {
+    final seen = <String>{};
+    for (final source in [
+      gFFI.recentPeersModel.peers,
+      gFFI.favoritePeersModel.peers,
+      gFFI.lanPeersModel.peers,
+      gFFI.abModel.peersModel.peers,
+      gFFI.groupModel.peersModel.peers,
+    ]) {
+      for (final p in source) {
+        if (p.id.isNotEmpty) seen.add(p.id);
+      }
+    }
+    return seen.length;
   }
 
   List<Peer> _visiblePeers() {
@@ -207,7 +251,7 @@ class _UuSidebarState extends State<UuSidebar> {
                     const SizedBox(height: 14),
                     _buildSectionHeader(
                       palette,
-                      label: translate('Remote assistance'),
+                      label: translate('Start assist'),
                       expanded: _assistExpanded,
                       onTap: () =>
                           setState(() => _assistExpanded = !_assistExpanded),
@@ -221,9 +265,33 @@ class _UuSidebarState extends State<UuSidebar> {
                       ),
                       _buildAssistTile(
                         palette,
+                        icon: Icons.history_rounded,
+                        label: translate('Recent sessions'),
+                        onTap: _openRecent,
+                      ),
+                      _buildAssistTile(
+                        palette,
                         icon: Icons.bookmark_rounded,
                         label: translate('Favorite devices'),
                         onTap: _openFavorites,
+                      ),
+                      _buildAssistTile(
+                        palette,
+                        icon: Icons.explore_rounded,
+                        label: translate('Discovered'),
+                        onTap: _openDiscovered,
+                      ),
+                      _buildAssistTile(
+                        palette,
+                        icon: Icons.import_contacts_rounded,
+                        label: translate('Address book'),
+                        onTap: _openAddressBook,
+                      ),
+                      _buildAssistTile(
+                        palette,
+                        icon: Icons.group_rounded,
+                        label: translate('Accessible devices'),
+                        onTap: _openAccessibleDevices,
                       ),
                     ],
                   ],
@@ -252,20 +320,39 @@ class _UuSidebarState extends State<UuSidebar> {
               color: palette.accent,
               borderRadius: BorderRadius.circular(8),
             ),
-            child: const Icon(Icons.desktop_windows_rounded,
-                color: Colors.white, size: 17),
+            alignment: Alignment.center,
+            child: const Text(
+              'R',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 16,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
           ),
           const SizedBox(width: 10),
           Expanded(
-            child: Text(
-              'RustDesk',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w700,
-                color: palette.text,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'RustDesk',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w700,
+                    color: palette.text,
+                  ),
+                ),
+                Text(
+                  translate('Remote control'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11, color: palette.secondary),
+                ),
+              ],
             ),
           ),
         ],
@@ -466,12 +553,20 @@ class _UuSidebarState extends State<UuSidebar> {
   }
 
   Widget _buildAllDevicesTile(UuPalette palette) {
-    return _buildAssistTile(
-      palette,
-      icon: Icons.grid_view_rounded,
-      label: translate('All devices'),
-      onTap: _openAllDevices,
-      iconColor: palette.accent,
+    return AnimatedBuilder(
+      animation: Listenable.merge([
+        gFFI.recentPeersModel,
+        gFFI.favoritePeersModel,
+        gFFI.lanPeersModel,
+      ]),
+      builder: (context, _) => _buildAssistTile(
+        palette,
+        icon: Icons.grid_view_rounded,
+        label: translate('All devices'),
+        trailing: '${_deviceCount()}',
+        onTap: _openAllDevices,
+        iconColor: palette.accent,
+      ),
     );
   }
 
@@ -481,6 +576,7 @@ class _UuSidebarState extends State<UuSidebar> {
     required String label,
     required VoidCallback onTap,
     Color? iconColor,
+    String? trailing,
   }) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 1),
@@ -503,6 +599,14 @@ class _UuSidebarState extends State<UuSidebar> {
                   style: TextStyle(fontSize: 14, color: palette.text),
                 ),
               ),
+              if (trailing != null)
+                Padding(
+                  padding: const EdgeInsets.only(left: 6),
+                  child: Text(
+                    trailing,
+                    style: TextStyle(fontSize: 12, color: palette.secondary),
+                  ),
+                ),
             ],
           ),
         ),

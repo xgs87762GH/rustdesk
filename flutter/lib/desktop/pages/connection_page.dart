@@ -8,6 +8,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/widgets/uu_home_widgets.dart';
 import 'package:flutter_hbb/desktop/widgets/uu_sidebar.dart';
+import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
 import 'package:flutter_hbb/desktop/widgets/popup_menu.dart';
 import 'package:flutter_hbb/models/peer_tab_model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
@@ -229,6 +230,13 @@ class _ConnectionPageState extends State<ConnectionPage>
   /// Verification code recognized by smart paste, passed along on connect.
   String? _smartPasteVerificationCode;
 
+  UuMainView _mainView = uuMainView.value;
+
+  void _onMainViewChanged() {
+    if (!mounted) return;
+    setState(() => _mainView = uuMainView.value);
+  }
+
   @override
   void initState() {
     super.initState();
@@ -238,6 +246,7 @@ class _ConnectionPageState extends State<ConnectionPage>
     Get.put<IDTextEditingController>(_idController);
     windowManager.addListener(this);
     uuFocusRemoteIdRequest.addListener(_onUuFocusRequest);
+    uuMainView.addListener(_onMainViewChanged);
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (_idController.text.isEmpty) {
         final lastRemoteId = await bind.mainGetLastRemoteId();
@@ -274,6 +283,7 @@ class _ConnectionPageState extends State<ConnectionPage>
   @override
   void dispose() {
     uuFocusRemoteIdRequest.removeListener(_onUuFocusRequest);
+    uuMainView.removeListener(_onMainViewChanged);
     _idController.dispose();
     windowManager.removeListener(this);
     _allPeersLoader.clear();
@@ -361,18 +371,18 @@ class _ConnectionPageState extends State<ConnectionPage>
                       mainAxisSize: MainAxisSize.min,
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (widget.showHeader)
-                          _buildPageHeader(context, compact, titleColor),
-                        if (widget.showHeader) const SizedBox(height: 16),
-                        _buildHeroAndActions(context, compact),
-                        const SizedBox(height: 16),
-                        _buildQuickConnectCard(context),
-                        if (widget.showLocalInfo && !isOutgoingOnly) ...[
+                        if (_mainView == UuMainView.list) ...[
+                          if (widget.showHeader)
+                            _buildPageHeader(context, compact, titleColor),
+                          if (widget.showHeader) const SizedBox(height: 12),
+                          _buildPeerSection(context),
+                        ] else if (_mainView == UuMainView.local) ...[
+                          _buildLocalAssistCard(context),
+                        ] else ...[
+                          _buildHeroAndActions(context, compact),
                           const SizedBox(height: 16),
-                          const UuLocalInfoCard(),
+                          _buildQuickLaunchCard(context),
                         ],
-                        const SizedBox(height: 18),
-                        _buildPeerSection(context),
                       ],
                     ),
                   ),
@@ -476,7 +486,8 @@ class _ConnectionPageState extends State<ConnectionPage>
               title: name,
               platform: peer?.platform ?? '',
               online: peer?.online,
-              actionLabel: translate(peer == null ? 'Connect' : 'Enter desktop'),
+              statusSubtitle: peer?.id,
+              actionLabel: translate(peer == null ? 'Connect' : 'Enter remote'),
               compact: compact,
               onAction: () {
                 if (peer != null) {
@@ -500,8 +511,14 @@ class _ConnectionPageState extends State<ConnectionPage>
     final actions = <Widget>[
       UuQuickActionTile(
         icon: Icons.folder_open_rounded,
-        label: translate('Transfer file'),
+        label: translate('File transfer'),
         onTap: () => onConnect(isFileTransfer: true),
+      ),
+      UuQuickActionTile(
+        icon: Icons.desktop_windows_rounded,
+        label: translate('Remote Desktop'),
+        badge: 'NEW',
+        onTap: () => onConnect(),
       ),
       if (!isViewCameraMenuHidden())
         UuQuickActionTile(
@@ -535,6 +552,239 @@ class _ConnectionPageState extends State<ConnectionPage>
               .toList(),
         );
       },
+    );
+  }
+
+  bool _serviceRunning() {
+    try {
+      return !(Get.find<RxBool>(tag: 'stop-service').value);
+    } catch (_) {
+      return true;
+    }
+  }
+
+  Widget _buildServiceStatusTag(BuildContext context) {
+    final running = _serviceRunning();
+    final color = running ? const Color(0xFF35C48B) : const Color(0xFFE08A3C);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 7,
+          height: 7,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 5),
+        Text(
+          translate(running ? 'Service running' : 'Service stopped'),
+          style: TextStyle(fontSize: 12, color: color),
+        ),
+      ],
+    );
+  }
+
+  Widget _pillButton(BuildContext context, String label, VoidCallback onTap) {
+    final textColor = Theme.of(context).textTheme.titleLarge?.color;
+    final border = Theme.of(context).dividerColor.withOpacity(0.4);
+    return InkWell(
+      borderRadius: BorderRadius.circular(20),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(color: border),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(fontSize: 12.5, color: textColor?.withOpacity(0.85)),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildServiceTogglePill(BuildContext context) {
+    final running = _serviceRunning();
+    return _pillButton(
+      context,
+      translate(running ? 'Stop service' : 'Start service'),
+      () {
+        if (running) {
+          bind.mainStopService();
+        } else {
+          bind.mainStartService();
+        }
+        setState(() {});
+      },
+    );
+  }
+
+  Widget _buildLocalAssistCard(BuildContext context) {
+    final theme = Theme.of(context);
+    final textColor = theme.textTheme.titleLarge?.color;
+    final isOutgoingOnly = bind.isOutgoingOnly();
+    return UuCard(
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  translate('Quick Connect / Local info'),
+                  style: TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                    color: textColor,
+                  ),
+                ),
+              ),
+              _buildServiceStatusTag(context),
+            ],
+          ),
+          if (!isOutgoingOnly && widget.showLocalInfo) ...[
+            const SizedBox(height: 12),
+            const UuLocalInfoCard(dense: true, showTitle: false),
+          ],
+          const SizedBox(height: 14),
+          Divider(height: 1, color: theme.dividerColor.withOpacity(0.25)),
+          const SizedBox(height: 14),
+          Text(
+            '${translate('Quick Connect')} / ${translate('Start assist')}',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: textColor,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            translate('Enter a remote ID to start a remote session'),
+            style: TextStyle(fontSize: 11, color: textColor?.withOpacity(0.55)),
+          ),
+          const SizedBox(height: 10),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final field = _buildRemoteIdAutocomplete(context);
+              final connectButton = _buildConnectButton();
+              final moreButton = _buildMoreButton(context);
+              if (constraints.maxWidth >= 560) {
+                return Row(
+                  children: [
+                    Expanded(child: field),
+                    const SizedBox(width: 10),
+                    connectButton,
+                    const SizedBox(width: 8),
+                    moreButton,
+                  ],
+                );
+              }
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  field,
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(child: connectButton),
+                      const SizedBox(width: 8),
+                      moreButton,
+                    ],
+                  ),
+                ],
+              );
+            },
+          ),
+          const SizedBox(height: 14),
+          Divider(height: 1, color: theme.dividerColor.withOpacity(0.25)),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _pillButton(
+                context,
+                translate('Set permanent password'),
+                () => DesktopSettingPage.switch2page(SettingsTabKey.safety),
+              ),
+              _pillButton(
+                context,
+                translate('Change ID'),
+                () => DesktopSettingPage.switch2page(SettingsTabKey.safety),
+              ),
+              _pillButton(
+                context,
+                translate('Permissions and whitelist'),
+                () => DesktopSettingPage.switch2page(SettingsTabKey.safety),
+              ),
+              _buildServiceTogglePill(context),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildQuickLaunchCard(BuildContext context) {
+    final theme = Theme.of(context);
+    final textColor = theme.textTheme.titleLarge?.color;
+    return UuCard(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                translate('Quick launch'),
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                  color: textColor,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                translate('One-click launch for remote apps'),
+                style: TextStyle(
+                  fontSize: 11,
+                  color: textColor?.withOpacity(0.55),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          InkWell(
+            borderRadius: BorderRadius.circular(12),
+            onTap: () => showToast(
+                translate('Connect to a device to add quick launch apps')),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: theme.dividerColor.withOpacity(0.4)),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.add,
+                      size: 18, color: textColor?.withOpacity(0.7)),
+                  const SizedBox(width: 6),
+                  Text(
+                    translate('Add'),
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: textColor?.withOpacity(0.85),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 

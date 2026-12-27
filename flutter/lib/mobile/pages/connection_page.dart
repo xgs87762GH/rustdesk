@@ -107,7 +107,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  translate('Devices'),
+                  translate('Controlled devices'),
                   style: const TextStyle(
                     fontSize: 20,
                     fontWeight: FontWeight.w700,
@@ -115,7 +115,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  translate('Connect with an ID or choose a device below'),
+                  translate('One-tap connect, devices grouped by account'),
                   style: const TextStyle(
                     fontSize: 12,
                     color: MyTheme.darkGray,

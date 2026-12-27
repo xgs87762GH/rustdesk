@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_hbb/mobile/pages/assist_page.dart';
 import 'package:flutter_hbb/mobile/pages/server_page.dart';
 import 'package:flutter_hbb/mobile/pages/settings_page.dart';
 import 'package:flutter_hbb/web/settings_page.dart';
 import 'package:get/get.dart';
 import '../../common.dart';
-import '../../common/widgets/chat_page.dart';
 import '../../models/platform_model.dart';
 import '../../models/state_model.dart';
 import 'connection_page.dart';
@@ -53,8 +53,9 @@ class HomePageState extends State<HomePage> {
       ));
     }
     if (isAndroid && !bind.isOutgoingOnly()) {
-      _chatPageTabIndex = _pages.length;
-      _pages.addAll([ChatPage(type: ChatPageType.mobileMain), ServerPage()]);
+      _chatPageTabIndex = -1;
+      _pages.add(AssistPage());
+      _pages.add(ServerPage());
     }
     _pages.add(SettingsPage());
   }
@@ -75,8 +76,12 @@ class HomePageState extends State<HomePage> {
         child: Scaffold(
           // backgroundColor: MyTheme.grayBg,
           appBar: AppBar(
-            centerTitle: true,
-            title: appTitle(),
+            centerTitle: false,
+            backgroundColor: Theme.of(context).colorScheme.surface,
+            foregroundColor: Theme.of(context).textTheme.titleLarge?.color,
+            elevation: 0,
+            scrolledUnderElevation: 0,
+            title: const SizedBox.shrink(),
             actions: _pages.elementAt(_selectedIndex).appBarActions,
           ),
           bottomNavigationBar: BottomNavigationBar(

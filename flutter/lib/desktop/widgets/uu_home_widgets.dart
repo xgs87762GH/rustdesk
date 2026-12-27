@@ -49,12 +49,14 @@ class UuQuickActionTile extends StatelessWidget {
   final IconData icon;
   final String label;
   final VoidCallback onTap;
+  final String? badge;
 
   const UuQuickActionTile({
     Key? key,
     required this.icon,
     required this.label,
     required this.onTap,
+    this.badge,
   }) : super(key: key);
 
   @override
@@ -78,6 +80,24 @@ class UuQuickActionTile extends StatelessWidget {
                 style: TextStyle(fontSize: 13, color: color?.withOpacity(0.9)),
               ),
             ),
+            if (badge != null) ...[
+              const SizedBox(width: 5),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                decoration: BoxDecoration(
+                  color: const Color(0xFF2B6FF7),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  badge!,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 9,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -90,9 +110,11 @@ class UuHeroPreview extends StatelessWidget {
   final String title;
   final String platform;
   final bool? online;
+  final String? statusSubtitle;
   final String actionLabel;
   final VoidCallback onAction;
   final bool compact;
+  final VoidCallback? onMore;
 
   const UuHeroPreview({
     Key? key,
@@ -101,6 +123,8 @@ class UuHeroPreview extends StatelessWidget {
     required this.onAction,
     this.platform = '',
     this.online,
+    this.statusSubtitle,
+    this.onMore,
     this.compact = false,
   }) : super(key: key);
 
@@ -161,6 +185,20 @@ class UuHeroPreview extends StatelessWidget {
                   ),
                 ),
               ),
+            if (onMore != null)
+              Positioned(
+                right: 10,
+                top: 8,
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(16),
+                  onTap: onMore,
+                  child: Padding(
+                    padding: const EdgeInsets.all(6),
+                    child: Icon(Icons.more_vert,
+                        color: Colors.white.withOpacity(0.85), size: 18),
+                  ),
+                ),
+              ),
             Center(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -200,7 +238,11 @@ class UuHeroPreview extends StatelessWidget {
                         status,
                         const SizedBox(width: 5),
                         Text(
-                          translate(online! ? 'Online' : 'Offline'),
+                          (translate(online! ? 'Online' : 'Offline')) +
+                              ((statusSubtitle != null &&
+                                      statusSubtitle!.isNotEmpty)
+                                  ? ' · ${statusSubtitle!}'
+                                  : ''),
                           style: TextStyle(
                             color: Colors.white.withOpacity(0.85),
                             fontSize: 11,

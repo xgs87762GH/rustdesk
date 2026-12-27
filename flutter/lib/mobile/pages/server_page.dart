@@ -18,10 +18,10 @@ import 'home_page.dart';
 
 class ServerPage extends StatefulWidget implements PageShape {
   @override
-  final title = translate("Share screen");
+  final title = translate("Service");
 
   @override
-  final icon = const Icon(Icons.mobile_screen_share);
+  final icon = const Icon(Icons.miscellaneous_services_rounded);
 
   @override
   final appBarActions = (!bind.isDisableSettings() &&
