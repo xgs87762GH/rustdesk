@@ -103,22 +103,60 @@ class _ConnectionPageState extends State<ConnectionPage> {
             delegate: SliverChildListDelegate([
           Padding(
             padding: const EdgeInsets.fromLTRB(6, 10, 6, 0),
-            child: Column(
+            child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  translate('Controlled devices'),
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        translate('Controlled devices'),
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        translate('One-tap connect, devices grouped by account'),
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: MyTheme.darkGray,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  translate('One-tap connect, devices grouped by account'),
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: MyTheme.darkGray,
+                IconButton(
+                  icon: const Icon(Icons.qr_code_scanner_rounded),
+                  onPressed: () =>
+                      showToast(translate('Scan device QR code')),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(18),
+                    onTap: () {
+                      gFFI.peerTabModel.clearSelection();
+                      setState(() {});
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        color: Theme.of(context).cardColor,
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(
+                            color: Theme.of(context)
+                                .dividerColor
+                                .withOpacity(0.3)),
+                      ),
+                      child: Text(
+                        translate('All devices'),
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ),
                   ),
                 ),
               ],

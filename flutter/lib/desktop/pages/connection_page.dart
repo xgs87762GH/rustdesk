@@ -489,6 +489,7 @@ class _ConnectionPageState extends State<ConnectionPage>
               statusSubtitle: peer?.id,
               actionLabel: translate(peer == null ? 'Connect' : 'Enter remote'),
               compact: compact,
+              onMore: () => _showMoreActionsDialog(context),
               onAction: () {
                 if (peer != null) {
                   connect(context, peer.id);
@@ -538,6 +539,11 @@ class _ConnectionPageState extends State<ConnectionPage>
           label: translate('TCP tunneling'),
           onTap: () => onConnect(isTcpTunneling: true),
         ),
+      UuQuickActionTile(
+        icon: Icons.apps_rounded,
+        label: translate('More'),
+        onTap: () => _showMoreActionsDialog(context),
+      ),
     ];
     if (actions.isEmpty) return const SizedBox.shrink();
     return LayoutBuilder(
@@ -788,6 +794,34 @@ class _ConnectionPageState extends State<ConnectionPage>
     );
   }
 
+  Future<void> _showMoreActionsDialog(BuildContext context) async {
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) {
+        Widget item(String label, VoidCallback action) => SimpleDialogOption(
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                action();
+              },
+              child: Text(translate(label)),
+            );
+        return SimpleDialog(
+          title: Text(translate('More')),
+          children: [
+            item('Remote Desktop', () => onConnect()),
+            item('File transfer', () => onConnect(isFileTransfer: true)),
+            if (!isViewCameraMenuHidden())
+              item('View camera', () => onConnect(isViewCamera: true)),
+            if (!isTerminalMenuHidden())
+              item('Terminal', () => onConnect(isTerminal: true)),
+            if (isDesktop && !isTcpTunnelingMenuHidden())
+              item('TCP tunneling', () => onConnect(isTcpTunneling: true)),
+          ],
+        );
+      },
+    );
+  }
+
   Widget _buildQuickConnectCard(BuildContext context) {
     final theme = Theme.of(context);
     final textColor = theme.textTheme.titleLarge?.color;
@@ -906,11 +940,29 @@ class _ConnectionPageState extends State<ConnectionPage>
     if (tabModel.selectedPeers.isNotEmpty) {
       return tabModel.selectedPeers.first;
     }
-    if (peers.peers.isEmpty) return null;
-    for (final peer in peers.peers) {
-      if (peer.online) return peer;
+    Peer? pick(List<Peer> list) {
+      for (final peer in list) {
+        if (peer.id.isNotEmpty && peer.online) return peer;
+      }
+      for (final peer in list) {
+        if (peer.id.isNotEmpty) return peer;
+      }
+      return null;
     }
-    return peers.peers.first;
+
+    final fromTab = pick(peers.peers);
+    if (fromTab != null) return fromTab;
+    for (final source in [
+      gFFI.recentPeersModel.peers,
+      gFFI.favoritePeersModel.peers,
+      gFFI.lanPeersModel.peers,
+      gFFI.abModel.peersModel.peers,
+      gFFI.groupModel.peersModel.peers,
+    ]) {
+      final p = pick(source);
+      if (p != null) return p;
+    }
+    return null;
   }
 
   String _peerName(Peer peer) {

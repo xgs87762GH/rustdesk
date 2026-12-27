@@ -16,8 +16,8 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Control Remote Desktop", "控制远程桌面"),
         ("Transfer file", "传输文件"),
         ("Connect", "连接"),
-        ("Recent sessions", "最近访问过"),
-        ("Address book", "地址簿"),
+        ("Recent sessions", "最近会话"),
+        ("Address book", "通讯录"),
         ("Confirmation", "确认"),
         ("TCP tunneling", "TCP 隧道"),
         ("Remove", "删除"),
@@ -632,7 +632,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Update client clipboard", "更新客户端的剪贴板"),
         ("Untagged", "无标签"),
         ("new-version-of-{}-tip", "{} 版本更新"),
-        ("Accessible devices", "可访问的设备"),
+        ("Accessible devices", "可访问设备"),
         ("upgrade_remote_rustdesk_client_to_{}_tip", "请在远程端将 RustDesk 客户端升级至版本 {} 或更新版本！"),
         ("d3d_render_tip", "当启用 D3D 渲染时，某些机器可能无法显示远程画面。"),
         ("Use D3D rendering", "使用 D3D 渲染"),
@@ -996,5 +996,6 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Copy the full assist info to auto-recognize device ID (smart paste)", "复制对方分享的完整协助信息可自动识别设备 ID（智能粘贴）"),
         ("Scan device QR code", "扫码添加 / 扫描设备二维码"),
         ("Service", "服务"),
+        ("Controlled endpoint status, local info and permissions", "被控端状态、本机信息与权限"),
     ].iter().cloned().collect();
 }

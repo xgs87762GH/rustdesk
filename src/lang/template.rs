@@ -879,5 +879,6 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Copy the full assist info to auto-recognize device ID (smart paste)", ""),
         ("Scan device QR code", ""),
         ("Service", ""),
+        ("Controlled endpoint status, local info and permissions", ""),
     ].iter().cloned().collect();
 }

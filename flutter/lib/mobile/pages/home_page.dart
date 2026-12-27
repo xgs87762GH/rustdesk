@@ -75,15 +75,7 @@ class HomePageState extends State<HomePage> {
         },
         child: Scaffold(
           // backgroundColor: MyTheme.grayBg,
-          appBar: AppBar(
-            centerTitle: false,
-            backgroundColor: Theme.of(context).colorScheme.surface,
-            foregroundColor: Theme.of(context).textTheme.titleLarge?.color,
-            elevation: 0,
-            scrolledUnderElevation: 0,
-            title: const SizedBox.shrink(),
-            actions: _pages.elementAt(_selectedIndex).appBarActions,
-          ),
+          appBar: null,
           bottomNavigationBar: BottomNavigationBar(
             key: navigationBarKey,
             backgroundColor: Theme.of(context).colorScheme.surface,
@@ -111,7 +103,11 @@ class HomePageState extends State<HomePage> {
               }
             }),
           ),
-          body: _pages.elementAt(_selectedIndex),
+          body: SafeArea(
+            top: true,
+            bottom: false,
+            child: _pages.elementAt(_selectedIndex),
+          ),
         ));
   }
 
