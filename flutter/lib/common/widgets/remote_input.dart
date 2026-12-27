@@ -417,8 +417,13 @@ class _RawTouchGestureDetectorRegionState
       return;
     }
     // In relative mouse mode, send delta directly without position tracking.
+    // On mobile in "鼠标指针 / mouse pointer" mode (touch mode off), a finger
+    // slide moves the pointer by the drag delta (touchpad-style), matching the
+    // prototype; touch mode keeps absolute pan.
     if (inputModel.relativeMouseMode.value) {
       await inputModel.sendMobileRelativeMouseMove(d.delta.dx, d.delta.dy);
+    } else if (!handleTouch) {
+      await inputModel.sendMousePointerMove(d.delta.dx * 1.35, d.delta.dy * 1.35);
     } else {
       await ffi.cursorModel.updatePan(d.delta, d.localPosition, handleTouch);
     }

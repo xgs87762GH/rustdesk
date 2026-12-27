@@ -1656,6 +1656,29 @@ class InputModel {
         })));
   }
 
+  /// Send a relative cursor delta for the mobile "鼠标指针 / mouse pointer"
+  /// mode: a finger slide moves the remote pointer by the drag delta
+  /// (touchpad-style). Unlike [sendMobileRelativeMouseMove], this does not
+  /// require the relative mouse mode toggle to be on.
+  Future<void> sendMousePointerMove(double dx, double dy) async {
+    if (!keyboardPerm) return;
+    if (isViewCamera) return;
+    _mobileDeltaRemainderX += dx;
+    _mobileDeltaRemainderY += dy;
+    final x = _mobileDeltaRemainderX.truncate();
+    final y = _mobileDeltaRemainderY.truncate();
+    _mobileDeltaRemainderX -= x;
+    _mobileDeltaRemainderY -= y;
+    if (x == 0 && y == 0) return;
+    await bind.sessionSendMouse(
+        sessionId: sessionId,
+        msg: json.encode(modify({
+          'type': 'move_relative',
+          'x': '$x',
+          'y': '$y',
+        })));
+  }
+
   /// Update the pointer lock center position based on current window frame.
   Future<void> updatePointerLockCenter({Offset? localCenter}) {
     return _relativeMouse.updatePointerLockCenter(localCenter: localCenter);

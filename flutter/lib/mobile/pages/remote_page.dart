@@ -8,6 +8,8 @@ import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/mobile/widgets/floating_mouse.dart';
 import 'package:flutter_hbb/mobile/widgets/floating_mouse_widgets.dart';
 import 'package:flutter_hbb/mobile/widgets/gesture_help.dart';
+import 'package:flutter_hbb/mobile/widgets/remote_operation_drawer.dart';
+import 'package:flutter_hbb/mobile/widgets/remote_tools_bar.dart';
 import 'package:flutter_hbb/models/chat_model.dart';
 import 'package:flutter_keyboard_visibility/flutter_keyboard_visibility.dart';
 import 'package:flutter_svg/svg.dart';
@@ -92,6 +94,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   Timer? _timer;
   bool _showBar = !isWebDesktop;
   bool _showGestureHelp = false;
+  bool _showOpDrawer = false;
+  bool _showMouseButtons = true;
   String _value = '';
   Orientation? _currentOrientation;
   final _uniqueKey = UniqueKey();
@@ -729,11 +733,56 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
               showGestureHelp: _showGestureHelp);
         }),
         if (showCursorPaint) CursorPaint(widget.id),
-        if (gFFI.ffiModel.touchMode)
+        if (gFFI.ffiModel.touchMode && _showMouseButtons)
           FloatingMouse(
             ffi: gFFI,
           ),
+        Positioned(
+          top: 0,
+          right: 0,
+          bottom: 0,
+          child: Center(
+            child: RemoteToolsBar(
+              operationActive: _showOpDrawer,
+              onOperation: () =>
+                  setState(() => _showOpDrawer = !_showOpDrawer),
+              onKeyboard: openKeyboard,
+              onShowDesktop: () => _sendWinKeyCombo('VK_D'),
+              onTaskView: () => _sendWinKeyCombo('VK_TAB'),
+              showKeyboard: !(isWebDesktop ||
+                  gFFI.ffiModel.viewOnly ||
+                  !gFFI.ffiModel.keyboard),
+            ),
+          ),
+        ),
+        if (_showOpDrawer)
+          Positioned(
+            top: 0,
+            bottom: 0,
+            right: RemoteToolsBar.width,
+            child: RemoteOperationDrawer(
+              ffi: gFFI,
+              peerId: widget.id,
+              onClose: () => setState(() => _showOpDrawer = false),
+              showMouseButtons: _showMouseButtons,
+              onShowMouseButtonsChanged: (v) =>
+                  setState(() => _showMouseButtons = v),
+              onDisconnect: () => clientClose(sessionId, gFFI),
+              onChat: () => onPressedTextChat(widget.id),
+              onActions: () => showActions(widget.id),
+            ),
+          ),
       ]);
+
+  /// Sends Win/Cmd + [key] to the remote (e.g. Win+D = show desktop,
+  /// Win+Tab = task view), mirroring [sendPrompt].
+  void _sendWinKeyCombo(String key) {
+    final im = gFFI.inputModel;
+    final old = im.command;
+    im.command = true;
+    im.inputKey(key);
+    im.command = old;
+  }
 
   Widget getBodyForMobile() {
     return Container(
@@ -785,7 +834,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
           ];
           // Holding a virtual button while another finger drags needs both pointers in the canvas
           // recognizers (isSpecialHoldDragActive), so these stay inside the gesture region.
-          if (!gFFI.ffiModel.touchMode) {
+          if (!gFFI.ffiModel.touchMode && _showMouseButtons) {
             paints.add(FloatingMouseWidgets(
               ffi: gFFI,
             ));

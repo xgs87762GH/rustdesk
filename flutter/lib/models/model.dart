@@ -217,6 +217,13 @@ class FfiModel with ChangeNotifier {
     }
   }
 
+  setTouchMode(bool enabled) {
+    if (!isPeerAndroid && _touchMode != enabled) {
+      _touchMode = enabled;
+      notifyListeners();
+    }
+  }
+
   updatePermission(Map<String, dynamic> evt, String id) {
     // Track previous keyboard permission to detect revocation.
     final hadKeyboardPerm = _permissions['keyboard'] != false;
