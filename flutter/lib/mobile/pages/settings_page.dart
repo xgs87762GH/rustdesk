@@ -1106,7 +1106,30 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
         ),
       ],
     );
-    return settings;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                translate('Settings'),
+                style: const TextStyle(
+                    fontSize: 20, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                translate('Appearance, security, network and about'),
+                style: const TextStyle(fontSize: 12, color: MyTheme.darkGray),
+              ),
+            ],
+          ),
+        ),
+        Expanded(child: settings),
+      ],
+    );
   }
 
   Future<bool> canStartOnBoot() async {

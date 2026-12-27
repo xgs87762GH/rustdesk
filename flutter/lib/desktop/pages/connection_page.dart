@@ -7,6 +7,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/widgets/uu_home_widgets.dart';
+import 'package:flutter_hbb/desktop/widgets/uu_quick_launch.dart';
 import 'package:flutter_hbb/desktop/widgets/uu_sidebar.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
 import 'package:flutter_hbb/desktop/widgets/popup_menu.dart';
@@ -381,7 +382,11 @@ class _ConnectionPageState extends State<ConnectionPage>
                         ] else ...[
                           _buildHeroAndActions(context, compact),
                           const SizedBox(height: 16),
-                          _buildQuickLaunchCard(context),
+                          UuQuickLaunchCard(onLaunch: (app) {
+                            onConnect();
+                            showToast(
+                                '${translate('Connecting and opening')} $app');
+                          }),
                         ],
                       ],
                     ),
@@ -476,7 +481,8 @@ class _ConnectionPageState extends State<ConnectionPage>
 
   Widget _buildHeroAndActions(BuildContext context, bool compact) {
     return _buildPeerWatcher((peer) {
-      final name = peer == null ? translate('Remote Desktop') : _peerName(peer);
+      final hasPeer = peer != null;
+      final name = hasPeer ? _peerName(peer!) : translate('No devices');
       return UuCard(
         padding: EdgeInsets.zero,
         child: Column(
@@ -487,14 +493,18 @@ class _ConnectionPageState extends State<ConnectionPage>
               platform: peer?.platform ?? '',
               online: peer?.online,
               statusSubtitle: peer?.id,
-              actionLabel: translate(peer == null ? 'Connect' : 'Enter remote'),
+              actionLabel:
+                  translate(hasPeer ? 'Enter remote' : 'Add device'),
               compact: compact,
               onMore: () => _showMoreActionsDialog(context),
               onAction: () {
-                if (peer != null) {
-                  connect(context, peer.id);
+                if (hasPeer) {
+                  connect(context, peer!.id);
                 } else {
-                  _idFocusNode.requestFocus();
+                  uuMainView.value = UuMainView.local;
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    _idFocusNode.requestFocus();
+                  });
                 }
               },
             ),

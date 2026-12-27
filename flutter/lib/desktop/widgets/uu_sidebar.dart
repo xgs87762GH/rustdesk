@@ -244,7 +244,6 @@ class _UuSidebarState extends State<UuSidebar> {
                           setState(() => _devicesExpanded = !_devicesExpanded),
                     ),
                     if (_devicesExpanded) ...[
-                      _buildLocalDeviceTile(palette),
                       _buildRemoteDeviceTiles(palette),
                     ],
                     _buildAllDevicesTile(palette),

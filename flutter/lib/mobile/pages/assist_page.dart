@@ -23,6 +23,22 @@ class AssistPage extends StatefulWidget implements PageShape {
 
 class _AssistPageState extends State<AssistPage> {
   final TextEditingController _idController = TextEditingController();
+  String? _smartPasteVerificationCode;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted || _idController.text.isNotEmpty) return;
+      final match = await readSmartPasteFromClipboard();
+      if (match == null || !mounted) return;
+      setState(() {
+        _idController.text = match.deviceId;
+        _smartPasteVerificationCode = match.verificationCode;
+      });
+      showToast(translate('Recognized device ID from clipboard'));
+    });
+  }
 
   @override
   void dispose() {
@@ -33,7 +49,8 @@ class _AssistPageState extends State<AssistPage> {
   void _startRemoteControl() {
     final id = _idController.text.trim();
     if (id.isEmpty) return;
-    connect(context, id);
+    connect(context, id, password: _smartPasteVerificationCode);
+    _smartPasteVerificationCode = null;
   }
 
   @override
@@ -110,6 +127,7 @@ class _AssistPageState extends State<AssistPage> {
               TextField(
                 controller: _idController,
                 keyboardType: TextInputType.number,
+                onChanged: (_) => _smartPasteVerificationCode = null,
                 decoration: InputDecoration(
                   hintText: translate('Enter device ID'),
                   border: OutlineInputBorder(
@@ -151,6 +169,27 @@ class _AssistPageState extends State<AssistPage> {
               ),
             ],
           ),
+        ),
+        const SizedBox(height: 10),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            TextButton(
+              onPressed: () =>
+                  HomePage.homeKey.currentState?.openDevicesTab(0),
+              child: Text(translate('Recent sessions')),
+            ),
+            Container(
+              width: 1,
+              height: 12,
+              color: theme.dividerColor.withOpacity(0.4),
+            ),
+            TextButton(
+              onPressed: () =>
+                  HomePage.homeKey.currentState?.openDevicesTab(1),
+              child: Text(translate('Favorite devices')),
+            ),
+          ],
         ),
       ],
     );

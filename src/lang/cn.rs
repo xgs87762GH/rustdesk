@@ -997,5 +997,21 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Scan device QR code", "扫码添加 / 扫描设备二维码"),
         ("Service", "服务"),
         ("Controlled endpoint status, local info and permissions", "被控端状态、本机信息与权限"),
+        ("Add quick launch app", "添加快速启动应用")
+        ("Using this feature requires connecting to the controlled device to get apps. RustDesk only uploads and syncs information about added apps.", "使用此功能需要连接并访问被控端以获取应用。RustDesk 仅上传同步已添加的应用信息。")
+        ("App name", "应用名称")
+        ("Connect and fetch", "连接并获取")
+        ("Browser", "浏览器")
+        ("Connecting and opening", "正在连接并打开")
+        ("No devices", "暂无可控设备")
+        ("Add device", "添加设备")
+        ("Connecting to device and opening", "正在连接设备并打开")
+        ("Search device name or ID", "搜索设备名称或 ID")
+        ("Online devices", "在线设备")
+        ("Offline devices", "离线设备")
+        ("No matching online devices", "无匹配在线设备")
+        ("No matching offline devices", "无匹配离线设备")
+        ("Local service", "本机服务")
+        ("Appearance, security, network and about", "外观、安全、网络与关于")
     ].iter().cloned().collect();
 }

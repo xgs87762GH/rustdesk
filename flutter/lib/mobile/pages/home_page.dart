@@ -60,6 +60,18 @@ class HomePageState extends State<HomePage> {
     _pages.add(SettingsPage());
   }
 
+  /// Switches to the devices tab and selects the given peer tab
+  /// (0 recent, 1 favorites, 2 discovered, 3 address book, 4 accessible).
+  void openDevicesTab(int peerTab) {
+    try {
+      gFFI.peerTabModel.setCurrentTab(peerTab);
+    } catch (_) {}
+    final idx = _pages.indexWhere((p) => p is ConnectionPage);
+    if (idx >= 0 && mounted) {
+      setState(() => _selectedIndex = idx);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return WillPopScope(
