@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_hbb/mobile/pages/assist_page.dart';
-import 'package:flutter_hbb/mobile/pages/server_page.dart';
+import 'package:flutter_hbb/mobile/uui/pages/uui_assist_page.dart';
+import 'package:flutter_hbb/mobile/uui/pages/uui_service_page.dart';
 import 'package:flutter_hbb/mobile/pages/settings_page.dart';
 import 'package:flutter_hbb/web/settings_page.dart';
 import 'package:get/get.dart';
@@ -28,6 +28,12 @@ class HomePageState extends State<HomePage> {
   var _selectedIndex = 0;
   int get selectedIndex => _selectedIndex;
   final List<PageShape> _pages = [];
+  List<PageShape> get pagesForNavigation => List.unmodifiable(_pages);
+
+  void selectTab(int index) {
+    if (index < 0 || index >= _pages.length || !mounted) return;
+    setState(() => _selectedIndex = index);
+  }
   int _chatPageTabIndex = -1;
   bool get isChatPageCurrentTab => isAndroid
       ? _selectedIndex == _chatPageTabIndex
@@ -54,8 +60,8 @@ class HomePageState extends State<HomePage> {
     }
     if (isAndroid && !bind.isOutgoingOnly()) {
       _chatPageTabIndex = -1;
-      _pages.add(AssistPage());
-      _pages.add(ServerPage());
+      _pages.add(UuiAssistPage());
+      _pages.add(UuiServicePage());
     }
     _pages.add(SettingsPage());
   }

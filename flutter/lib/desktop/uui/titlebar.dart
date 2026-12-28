@@ -1,0 +1,160 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_hbb/desktop/uui/navigation.dart';
+import 'package:flutter_hbb/desktop/uui/theme.dart';
+import 'package:flutter_hbb/models/state_model.dart';
+import 'package:get/get.dart';
+import 'package:window_manager/window_manager.dart';
+
+import '../../common.dart';
+import '../../models/platform_model.dart';
+
+/// Compact 34px desktop titlebar matching the UU prototype:
+/// brand-mini on the left, status/notification/help/more/window controls right.
+class UuiTitleBar extends StatelessWidget {
+  final String title;
+  final VoidCallback? onMore;
+
+  const UuiTitleBar({
+    Key? key,
+    required this.title,
+    this.onMore,
+  }) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = UuiTheme.of(context);
+    return Container(
+      height: 34,
+      color: theme.titleBarBg,
+      child: Row(
+        children: [
+          GestureDetector(
+            onPanStart: (_) => windowManager.startDragging(),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Row(
+                children: [
+                  Container(
+                    width: 16,
+                    height: 16,
+                    decoration: BoxDecoration(
+                      color: theme.accent,
+                      borderRadius: BorderRadius.circular(5),
+                    ),
+                    alignment: Alignment.center,
+                    child: const Text('R',
+                        style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800)),
+                  ),
+                  const SizedBox(width: 7),
+                  Text(
+                    'RustDesk · $title',
+                    style: TextStyle(fontSize: 11, color: theme.muted),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const Spacer(),
+          // Service status green dot
+          Obx(() {
+            final ready = stateGlobal.svcStatus.value == SvcStatus.ready;
+            return Tooltip(
+              message:
+                  ready ? translate('Ready') : translate('connecting_status'),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6),
+                child: Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: ready ? theme.green : theme.orange,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+            );
+          }),
+          _icon(
+              context,
+              Icons.notifications_none_rounded,
+              translate('Notifications'),
+              () => uuiToast(translate('No new notifications'))),
+          _icon(context, Icons.headset_mic_outlined, translate('Help'),
+              () => uuiToast('${translate('Help')} / ${translate('Support')}')),
+          _icon(context, Icons.menu_rounded, translate('More'), onMore),
+          const SizedBox(width: 4),
+          _windowButton(context, Icons.remove, translate('Minimize'),
+              () => windowManager.minimize()),
+          _windowButton(
+              context, Icons.crop_square_rounded, translate('Maximize'),
+              () async {
+            if (await windowManager.isMaximized()) {
+              await windowManager.unmaximize();
+            } else {
+              await windowManager.maximize();
+            }
+          }),
+          _windowButton(context, Icons.close_rounded, translate('Close'),
+              () => bind.mainOnMainWindowClose(),
+              danger: true),
+        ],
+      ),
+    );
+  }
+
+  Widget _icon(BuildContext context, IconData icon, String tooltip,
+      VoidCallback? onTap) {
+    final theme = UuiTheme.of(context);
+    return InkWell(
+      onTap: onTap,
+      hoverColor: theme.hover,
+      child: Padding(
+        padding: const EdgeInsets.all(5),
+        child: Icon(icon, size: 14, color: theme.secondary),
+      ),
+    );
+  }
+
+  Widget _windowButton(
+      BuildContext context, IconData icon, String tooltip, VoidCallback onTap,
+      {bool danger = false}) {
+    final theme = UuiTheme.of(context);
+    return InkWell(
+      onTap: onTap,
+      hoverColor: danger ? theme.red : theme.hover,
+      child: SizedBox(
+        width: 28,
+        height: 26,
+        child:
+            Icon(icon, size: 14, color: danger ? theme.muted : theme.secondary),
+      ),
+    );
+  }
+}
+
+/// Window control info used by the desktop shell to report the current view.
+String uuiDesktopViewTitle(UuiDesktopView view) {
+  switch (view) {
+    case UuiDesktopView.home:
+      return translate('My Devices');
+    case UuiDesktopView.assist:
+      return translate('Start assist');
+    case UuiDesktopView.recent:
+      return translate('Recent sessions');
+    case UuiDesktopView.favorites:
+      return translate('Favorite devices');
+    case UuiDesktopView.discovered:
+      return translate('Discovered');
+    case UuiDesktopView.addressBook:
+      return translate('Address book');
+    case UuiDesktopView.accessible:
+      return translate('Accessible devices');
+    case UuiDesktopView.allDevices:
+      return translate('All devices');
+    case UuiDesktopView.settings:
+      return translate('Settings');
+  }
+}

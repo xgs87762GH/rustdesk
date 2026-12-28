@@ -95,7 +95,8 @@ class _RemoteOperationDrawerState extends State<RemoteOperationDrawer> {
         _viewStyleRadios = vs;
         _imageQualityRadios = iq;
         _codecRadios = cc;
-        _viewStyleValue.value = vs.isNotEmpty ? (vs.first.groupValue ?? '') : '';
+        _viewStyleValue.value =
+            vs.isNotEmpty ? (vs.first.groupValue ?? '') : '';
         _imageQualityValue.value =
             iq.isNotEmpty ? (iq.first.groupValue ?? '') : '';
         _codecValue.value = cc.isNotEmpty ? (cc.first.groupValue ?? '') : '';
@@ -245,8 +246,8 @@ class _RemoteOperationDrawerState extends State<RemoteOperationDrawer> {
             const SizedBox(height: 8),
             _row(
               label: translate('Show mouse buttons'),
-              trailing: _toggle(widget.showMouseButtons,
-                  widget.onShowMouseButtonsChanged),
+              trailing: _toggle(
+                  widget.showMouseButtons, widget.onShowMouseButtonsChanged),
               onTap: () =>
                   widget.onShowMouseButtonsChanged(!widget.showMouseButtons),
             ),
@@ -322,7 +323,8 @@ class _RemoteOperationDrawerState extends State<RemoteOperationDrawer> {
           _groupTitle(translate('Codec')),
           ..._radioGroup(_codecRadios, _codecValue),
         ],
-        if (_cursorToggles.isNotEmpty) _card(children: _toggles(_cursorToggles, _cursorValues)),
+        if (_cursorToggles.isNotEmpty)
+          _card(children: _toggles(_cursorToggles, _cursorValues)),
         if (isMobile)
           _card(children: [
             _row(
@@ -337,7 +339,8 @@ class _RemoteOperationDrawerState extends State<RemoteOperationDrawer> {
               },
             ),
           ]),
-        if (_displayToggles.isNotEmpty) _card(children: _toggles(_displayToggles, _displayValues)),
+        if (_displayToggles.isNotEmpty)
+          _card(children: _toggles(_displayToggles, _displayValues)),
       ],
     );
   }
@@ -411,14 +414,24 @@ class _RemoteOperationDrawerState extends State<RemoteOperationDrawer> {
         _card(
           padding: EdgeInsets.zero,
           children: [
-            _linkRow(const Icon(Icons.folder_open, color: Colors.white70, size: 20),
-                translate('File transfer'), widget.onActions),
-            _linkRow(const Icon(Icons.terminal, color: Colors.white70, size: 20),
-                translate('Remote terminal'), widget.onActions),
-            _linkRow(const Icon(Icons.videocam_outlined, color: Colors.white70, size: 20),
-                translate('View camera'), widget.onActions),
-            _linkRow(const Icon(Icons.chat_bubble_outline, color: Colors.white70, size: 20),
-                translate('Text chat'), widget.onChat),
+            _linkRow(
+                const Icon(Icons.folder_open, color: Colors.white70, size: 20),
+                translate('File transfer'),
+                widget.onActions),
+            _linkRow(
+                const Icon(Icons.terminal, color: Colors.white70, size: 20),
+                translate('Remote terminal'),
+                widget.onActions),
+            _linkRow(
+                const Icon(Icons.videocam_outlined,
+                    color: Colors.white70, size: 20),
+                translate('View camera'),
+                widget.onActions),
+            _linkRow(
+                const Icon(Icons.chat_bubble_outline,
+                    color: Colors.white70, size: 20),
+                translate('Text chat'),
+                widget.onChat),
             _linkRow(
                 const Icon(Icons.screenshot_monitor,
                     color: Colors.white70, size: 20),
@@ -448,10 +461,13 @@ class _RemoteOperationDrawerState extends State<RemoteOperationDrawer> {
         _card(
           padding: EdgeInsets.zero,
           children: [
-            _linkRow(const Icon(Icons.restart_alt, color: Colors.white70, size: 20),
+            _linkRow(
+                const Icon(Icons.restart_alt, color: Colors.white70, size: 20),
                 translate('Restart remote device'),
-                () => bind.sessionRestartRemoteDevice(sessionId: ffi.sessionId)),
-            _linkRow(const Icon(Icons.lock_outline, color: Colors.white70, size: 20),
+                () =>
+                    bind.sessionRestartRemoteDevice(sessionId: ffi.sessionId)),
+            _linkRow(
+                const Icon(Icons.lock_outline, color: Colors.white70, size: 20),
                 translate('Lock remote device'),
                 () => bind.sessionLockScreen(sessionId: ffi.sessionId)),
             _linkRow(
@@ -486,7 +502,8 @@ class _RemoteOperationDrawerState extends State<RemoteOperationDrawer> {
               label: '${e.value[0]}  →  ${e.value[1]}',
               trailing: _toggle(_mapEnabled[e.key],
                   (v) => setState(() => _mapEnabled[e.key] = v)),
-              onTap: () => setState(() => _mapEnabled[e.key] = !_mapEnabled[e.key]),
+              onTap: () =>
+                  setState(() => _mapEnabled[e.key] = !_mapEnabled[e.key]),
             );
           }).toList(),
         ),
@@ -506,7 +523,8 @@ class _RemoteOperationDrawerState extends State<RemoteOperationDrawer> {
   Widget _card({required List<Widget> children, EdgeInsetsGeometry? padding}) {
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
-      padding: padding ?? const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      padding:
+          padding ?? const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       decoration: BoxDecoration(
         color: const Color(0x14FFFFFF),
         borderRadius: BorderRadius.circular(10),
@@ -649,8 +667,8 @@ class _RemoteOperationDrawerState extends State<RemoteOperationDrawer> {
   }) {
     return SizedBox(
       width: 150,
-      child: _segmented(
-          labels: labels, selected: selected, onChanged: onChanged),
+      child:
+          _segmented(labels: labels, selected: selected, onChanged: onChanged),
     );
   }
 

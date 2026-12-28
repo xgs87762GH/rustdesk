@@ -45,102 +45,82 @@ customImageQualityWidget(
   }
 
   return Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      Obx(() => Row(
+      Obx(() => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(
-                flex: 3,
-                child: Slider(
-                  value: qualityValue.value,
-                  min: kMinQuality,
-                  max: moreQualityChecked.value ? kMaxMoreQuality : kMaxQuality,
-                  divisions: moreQualityChecked.value
-                      ? ((kMaxMoreQuality - kMinQuality) / 10).round()
-                      : ((kMaxQuality - kMinQuality) / 5).round(),
-                  onChanged: setQuality == null
-                      ? null
-                      : (double value) async {
-                          qualityValue.value = value;
-                          debouncerQuality.value = value;
-                        },
-                ),
+              Slider(
+                value: qualityValue.value,
+                min: kMinQuality,
+                max: moreQualityChecked.value ? kMaxMoreQuality : kMaxQuality,
+                divisions: moreQualityChecked.value
+                    ? ((kMaxMoreQuality - kMinQuality) / 10).round()
+                    : ((kMaxQuality - kMinQuality) / 5).round(),
+                onChanged: setQuality == null
+                    ? null
+                    : (double value) async {
+                        qualityValue.value = value;
+                        debouncerQuality.value = value;
+                      },
               ),
-              Expanded(
-                  flex: 1,
-                  child: Text(
+              Row(
+                children: [
+                  Text(
                     '${qualityValue.value.round()}%',
-                    style: const TextStyle(fontSize: 15),
-                  )),
-              Expanded(
-                  flex: isMobile ? 2 : 1,
-                  child: Text(
+                    style: const TextStyle(
+                        fontSize: 13, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
                     translate('Bitrate'),
-                    style: const TextStyle(fontSize: 15),
-                  )),
-              // mobile doesn't have enough space
-              if (showMoreQuality && !isMobile)
-                Expanded(
-                    flex: 1,
-                    child: Row(
-                      children: [
-                        Checkbox(
-                          value: moreQualityChecked.value,
-                          onChanged: onMoreChanged,
-                        ),
-                        Expanded(
-                          child: Text(translate('More')),
-                        )
-                      ],
-                    ))
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                ],
+              ),
+              if (showMoreQuality)
+                CheckboxListTile(
+                  value: moreQualityChecked.value,
+                  onChanged: onMoreChanged,
+                  title: Text(translate('More'),
+                      style: const TextStyle(fontSize: 13)),
+                  controlAffinity: ListTileControlAffinity.leading,
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  visualDensity: VisualDensity.compact,
+                ),
             ],
           )),
-      if (showMoreQuality && isMobile)
-        Obx(() => Row(
-              children: [
-                Expanded(
-                  child: Align(
-                    alignment: Alignment.centerRight,
-                    child: Checkbox(
-                      value: moreQualityChecked.value,
-                      onChanged: onMoreChanged,
-                    ),
-                  ),
-                ),
-                Expanded(
-                  child: Text(translate('More')),
-                )
-              ],
-            )),
       if (showFps)
-        Obx(() => Row(
+        Obx(() => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Expanded(
-                  flex: 3,
-                  child: Slider(
-                    value: fpsValue.value,
-                    min: kMinFps,
-                    max: kMaxFps,
-                    divisions: ((kMaxFps - kMinFps) / 5).round(),
-                    onChanged: setFps == null
-                        ? null
-                        : (double value) async {
-                            fpsValue.value = value;
-                            debouncerFps.value = value;
-                          },
-                  ),
+                Slider(
+                  value: fpsValue.value,
+                  min: kMinFps,
+                  max: kMaxFps,
+                  divisions: ((kMaxFps - kMinFps) / 5).round(),
+                  onChanged: setFps == null
+                      ? null
+                      : (double value) async {
+                          fpsValue.value = value;
+                          debouncerFps.value = value;
+                        },
                 ),
-                Expanded(
-                    flex: 1,
-                    child: Text(
+                Row(
+                  children: [
+                    Text(
                       '${fpsValue.value.round()}',
-                      style: const TextStyle(fontSize: 15),
-                    )),
-                Expanded(
-                    flex: 2,
-                    child: Text(
+                      style: const TextStyle(
+                          fontSize: 13, fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
                       translate('FPS'),
-                      style: const TextStyle(fontSize: 15),
-                    ))
+                      style: const TextStyle(fontSize: 13),
+                    ),
+                  ],
+                ),
               ],
             )),
     ],
@@ -354,43 +334,37 @@ class TrackpadSpeedWidgetState extends State<TrackpadSpeedWidget> {
     if (_controller.text.isEmpty) {
       _controller.text = value.toString();
     }
-    return Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Expanded(
-          flex: 3,
-          child: Slider(
-            value: value.toDouble(),
-            min: kMinTrackpadSpeed.toDouble(),
-            max: kMaxTrackpadSpeed.toDouble(),
-            divisions: ((kMaxTrackpadSpeed - kMinTrackpadSpeed) / 10).round(),
-            onChanged: (double v) => updateValue(v.round()),
+        Slider(
+          value: value.toDouble(),
+          min: kMinTrackpadSpeed.toDouble(),
+          max: kMaxTrackpadSpeed.toDouble(),
+          divisions: ((kMaxTrackpadSpeed - kMinTrackpadSpeed) / 10).round(),
+          onChanged: (double v) => updateValue(v.round()),
+        ),
+        const SizedBox(height: 4),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: SizedBox(
+            width: 120,
+            child: TextField(
+              controller: _controller,
+              keyboardType: TextInputType.number,
+              textAlign: TextAlign.center,
+              onChanged: updateTextValue,
+              onSubmitted: submitTextValue,
+              style: const TextStyle(fontSize: 13),
+              decoration: const InputDecoration(
+                isDense: true,
+                contentPadding:
+                    EdgeInsets.symmetric(vertical: 13, horizontal: 12),
+                suffixText: '%',
+              ),
+            ),
           ),
         ),
-        Expanded(
-            flex: 1,
-            child: Row(
-              children: [
-                SizedBox(
-                  width: 56,
-                  child: TextField(
-                    controller: _controller,
-                    keyboardType: TextInputType.number,
-                    textAlign: TextAlign.center,
-                    onChanged: updateTextValue,
-                    onSubmitted: submitTextValue,
-                    style: const TextStyle(fontSize: 13),
-                    decoration: InputDecoration(
-                      contentPadding:
-                          EdgeInsets.symmetric(vertical: 8.0, horizontal: 12.0),
-                    ),
-                  ),
-                ).marginOnly(right: 8.0),
-                Text(
-                  '%',
-                  style: const TextStyle(fontSize: 15),
-                )
-              ],
-            )),
       ],
     );
   }

@@ -17,7 +17,7 @@ import '../../consts.dart';
 import '../../models/model.dart';
 import '../../models/platform_model.dart';
 import 'home_page.dart';
-import '../widgets/uu_devices_home.dart';
+import '../uui/pages/uui_devices_page.dart';
 
 /// Connection page for connecting to a remote peer.
 class ConnectionPage extends StatefulWidget implements PageShape {
@@ -98,7 +98,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
   @override
   Widget build(BuildContext context) {
     Provider.of<FfiModel>(context);
-    return const UuDevicesHome();
+    return UuiDevicesPage();
   }
 
   /// Callback for the connect button.

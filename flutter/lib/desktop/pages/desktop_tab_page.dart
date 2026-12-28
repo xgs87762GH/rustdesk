@@ -1,17 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/consts.dart';
-import 'package:flutter_hbb/desktop/pages/desktop_home_page.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_setting_page.dart';
+import 'package:flutter_hbb/desktop/uui/navigation.dart';
+import 'package:flutter_hbb/desktop/uui/settings_tabs.dart';
+import 'package:flutter_hbb/desktop/uui/uui_desktop_shell.dart';
 import 'package:flutter_hbb/desktop/widgets/tabbar_widget.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
 import 'package:get/get.dart';
 import 'package:window_manager/window_manager.dart';
-// import 'package:flutter/services.dart';
 
 import '../../common/shared_state.dart';
 
+/// Desktop main window entry.
+///
+/// Uses the fresh desktop-only UU shell ([UuiDesktopShell]) with a fixed
+/// sidebar and bottom service status bar. The legacy tab bar is no longer
+/// rendered; [DesktopTabController] is still registered so core helpers such
+/// as `isInHomePage()` and `closeBy()` keep working.
 class DesktopTabPage extends StatefulWidget {
   const DesktopTabPage({Key? key}) : super(key: key);
 
@@ -26,16 +33,8 @@ class DesktopTabPage extends StatefulWidget {
           (DesktopSettingPage.tabKeys.isEmpty
               ? SettingsTabKey.general
               : DesktopSettingPage.tabKeys.first);
-      final tabController = Get.find<DesktopTabController>();
-      tabController.add(TabInfo(
-          key: kTabLabelSettingPage,
-          label: kTabLabelSettingPage,
-          selectedIcon: Icons.build_sharp,
-          unselectedIcon: Icons.build_outlined,
-          page: DesktopSettingPage(
-            key: const ValueKey(kTabLabelSettingPage),
-            initialTabkey: page,
-          )));
+      uuiSettingsTabRequest.value = DesktopSettingPage.uuiSettingsRequest(page);
+      uuiDesktopView.value = UuiDesktopView.settings;
     } catch (e) {
       debugPrintStack(label: '$e');
     }
@@ -54,9 +53,7 @@ class _DesktopTabPageState extends State<DesktopTabPage> {
         selectedIcon: Icons.home_sharp,
         unselectedIcon: Icons.home_outlined,
         closable: false,
-        page: DesktopHomePage(
-          key: const ValueKey(kTabLabelHomePage),
-        )));
+        page: const UuiDesktopShell()));
     if (bind.isIncomingOnly()) {
       tabController.onSelected = (key) {
         if (key == kTabLabelHomePage) {
@@ -71,53 +68,24 @@ class _DesktopTabPageState extends State<DesktopTabPage> {
   }
 
   @override
-  void initState() {
-    super.initState();
-    // HardwareKeyboard.instance.addHandler(_handleKeyEvent);
-  }
-
-  /*
-  bool _handleKeyEvent(KeyEvent event) {
-    if (!mouseIn && event is KeyDownEvent) {
-      print('key down: ${event.logicalKey}');
-      shouldBeBlocked(_block, canBeBlocked);
-    }
-    return false; // allow it to propagate
-  }
-  */
-
-  @override
   void dispose() {
-    // HardwareKeyboard.instance.removeHandler(_handleKeyEvent);
     Get.delete<DesktopTabController>();
-
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final tabWidget = Container(
-        child: Scaffold(
-            backgroundColor: Theme.of(context).colorScheme.background,
-            body: DesktopTab(
-              controller: tabController,
-              tail: Offstage(
-                offstage: bind.isIncomingOnly() || bind.isDisableSettings(),
-                child: ActionIcon(
-                  message: 'Settings',
-                  icon: IconFont.menu,
-                  onTap: DesktopTabPage.onAddSetting,
-                  isClose: false,
-                ),
-              ),
-            )));
+    final shell = Scaffold(
+      backgroundColor: Theme.of(context).colorScheme.surface,
+      body: const UuiDesktopShell(),
+    );
     return isMacOS || kUseCompatibleUiMode
-        ? tabWidget
+        ? shell
         : Obx(
             () => DragToResizeArea(
               resizeEdgeSize: stateGlobal.resizeEdgeSize.value,
               enableResizeEdges: windowManagerEnableResizeEdges,
-              child: tabWidget,
+              child: shell,
             ),
           );
   }

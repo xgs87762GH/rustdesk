@@ -9,13 +9,15 @@ import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/widgets/audio_input.dart';
 import 'package:flutter_hbb/common/widgets/setting_widgets.dart';
 import 'package:flutter_hbb/consts.dart';
-import 'package:flutter_hbb/desktop/pages/desktop_home_page.dart';
+import 'package:flutter_hbb/desktop/uui/navigation.dart';
+import 'package:flutter_hbb/desktop/uui/settings_tabs.dart';
+import 'package:flutter_hbb/desktop/uui/theme.dart';
+import 'package:flutter_hbb/desktop/uui/widgets/settings_search.dart';
+import 'package:flutter_hbb/desktop/uui/widgets/settings_controls.dart';
 import 'package:flutter_hbb/common/widgets/keyboard_shortcuts/page_body.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_keyboard_shortcuts_page.dart';
-import 'package:flutter_hbb/desktop/pages/desktop_tab_page.dart';
 import 'package:flutter_hbb/desktop/widgets/remote_toolbar.dart';
-import 'package:flutter_hbb/desktop/widgets/uu_sidebar.dart';
-import 'package:flutter_hbb/mobile/widgets/dialog.dart';
+import 'package:flutter_hbb/common/widgets/dialogs.dart';
 import 'package:flutter_hbb/models/keymap_model.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/printer_model.dart';
@@ -33,10 +35,6 @@ import '../../common/widgets/login.dart';
 const double _kTabWidth = 200;
 const double _kTabHeight = 42;
 const double _kCardLeftMargin = 15;
-const double _kContentHMargin = 15;
-const double _kContentHSubMargin = _kContentHMargin + 33;
-const double _kCheckBoxLeftMargin = 10;
-const double _kRadioLeftMargin = 10;
 const double _kTitleFontSize = 20;
 const double _kContentFontSize = 15;
 const Color _accentColor = MyTheme.accent;
@@ -49,16 +47,6 @@ class _TabInfo {
   late final IconData unselected;
   late final IconData selected;
   _TabInfo(this.key, this.label, this.unselected, this.selected);
-}
-
-enum SettingsTabKey {
-  general,
-  safety,
-  network,
-  display,
-  account,
-  printer,
-  about,
 }
 
 class DesktopSettingPage extends StatefulWidget {
@@ -96,20 +84,40 @@ class DesktopSettingPage extends StatefulWidget {
       if (index == -1) {
         return;
       }
+      // Desktop UU shell owns the settings view; navigate directly to the
+      // requested tab instead of opening a legacy tab-window entry.
+      uuiSettingsTabRequest.value = uuiSettingsRequest(page);
+      uuiDesktopView.value = UuiDesktopView.settings;
       if (Get.isRegistered<PageController>(tag: _kSettingPageControllerTag) &&
           Get.isRegistered<Rx<SettingsTabKey>>(tag: _kSettingPageTabKeyTag)) {
-        DesktopTabPage.onAddSetting(initialPage: page);
         PageController controller =
             Get.find<PageController>(tag: _kSettingPageControllerTag);
         Rx<SettingsTabKey> selected =
             Get.find<Rx<SettingsTabKey>>(tag: _kSettingPageTabKeyTag);
         selected.value = page;
         controller.jumpToPage(index);
-      } else {
-        DesktopTabPage.onAddSetting(initialPage: page);
       }
     } catch (e) {
       debugPrintStack(label: '$e');
+    }
+  }
+
+  static String uuiSettingsRequest(SettingsTabKey page) {
+    switch (page) {
+      case SettingsTabKey.account:
+        return 'Account';
+      case SettingsTabKey.general:
+        return 'General';
+      case SettingsTabKey.safety:
+        return 'Safety';
+      case SettingsTabKey.network:
+        return 'Network';
+      case SettingsTabKey.display:
+        return 'Display';
+      case SettingsTabKey.printer:
+        return 'Printer';
+      case SettingsTabKey.about:
+        return 'About';
     }
   }
 }
@@ -278,11 +286,13 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
   Widget build(BuildContext context) {
     super.build(context);
     return LayoutBuilder(builder: (context, constraints) {
-      if (!isWeb && constraints.maxWidth >= 980) {
+      // Desktop UU layout uses horizontal tabs at any window size (the global
+      // sidebar provides navigation); never fall back to a vertical tab rail.
+      if (!isWeb) {
         return _buildUuLayout(context);
       }
       return Scaffold(
-        backgroundColor: Theme.of(context).colorScheme.background,
+        backgroundColor: Theme.of(context).colorScheme.surface,
         body: _buildBlock(
           children: <Widget>[
             SizedBox(
@@ -311,75 +321,49 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
     });
   }
 
-  /// UU Remote style layout: the shared global sidebar on the left and a
-  /// white panel with a big "Settings" title, horizontal tabs and cards.
+  void _selectTab(SettingsTabKey key) {
+    final index = DesktopSettingPage.tabKeys.indexOf(key);
+    if (index == -1) return;
+    if (selectedTab.value != key) {
+      controller.jumpToPage(index);
+    }
+    selectedTab.value = key;
+  }
+
+  /// UU Remote style settings layout (v3): the global desktop sidebar is owned
+  /// by [UuiDesktopShell]. Inside this page a vertical category nav sits on the
+  /// left, while the right side stacks a header/search and the scrollable
+  /// single-column settings form.
   Widget _buildUuLayout(BuildContext context) {
-    final palette = UuPalette.of(context);
+    final palette = UuiTheme.of(context);
     return Scaffold(
-      backgroundColor: palette.sidebarBg,
+      backgroundColor: palette.canvas,
       body: _buildBlock(
         children: <Widget>[
-          const UuSidebar(section: UuSidebarSection.settings),
           Expanded(
-            child: ClipRRect(
-              borderRadius: const BorderRadius.only(
-                topLeft: Radius.circular(16),
-                bottomLeft: Radius.circular(16),
-              ),
-              child: Container(
-                color: palette.panelBg,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              translate('Settings'),
-                              style: TextStyle(
-                                fontSize: 16,
-                                fontWeight: FontWeight.w700,
-                                color: palette.text,
-                              ),
-                            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _buildSettingsNav(palette),
+                Expanded(
+                  child: Container(
+                    color: palette.canvas,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _buildSettingsHeader(palette),
+                        Expanded(
+                          child: PageView(
+                            controller: controller,
+                            physics: const NeverScrollableScrollPhysics(),
+                            children: _children(),
                           ),
-                          PopupMenuButton<String>(
-                            tooltip: '',
-                            icon: Icon(Icons.more_vert,
-                                size: 20, color: palette.secondary),
-                            padding: EdgeInsets.zero,
-                            itemBuilder: (_) => [
-                              PopupMenuItem(
-                                  value: 'about',
-                                  child: Text(translate('About'))),
-                            ],
-                            onSelected: (_) => DesktopSettingPage.switch2page(
-                                SettingsTabKey.about),
-                          ),
-                        ],
-                      ),
-                    ),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
-                      child: _settingsBody(
-                        SizedBox(
-                          width: double.infinity,
-                          child: _buildHorizontalTabs(palette),
                         ),
-                      ),
+                      ],
                     ),
-                    Expanded(
-                      child: PageView(
-                        controller: controller,
-                        physics: const NeverScrollableScrollPhysics(),
-                        children: _children(),
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
-              ),
+              ],
             ),
           ),
         ],
@@ -387,60 +371,145 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
     );
   }
 
-  Widget _buildHorizontalTabs(UuPalette palette) {
-    final tabs = _settingTabs();
+  String _tabSubtitle(SettingsTabKey key) =>
+      translate(uuiSettingsTabLabelKey(key));
+
+  Widget _buildSettingsHeader(UuiTheme palette) {
     return Container(
       decoration: BoxDecoration(
+        color: palette.panelBg,
         border: Border(bottom: BorderSide(color: palette.border)),
       ),
-      child: Obx(() {
-        return Row(
-          children: [
-            for (final tab in tabs)
-              _buildTabItem(palette, tab, tab.key == selectedTab.value),
-          ],
-        );
-      }),
+      padding: const EdgeInsets.fromLTRB(24, 18, 24, 16),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                translate('Settings'),
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.w700,
+                  height: 1.2,
+                  color: palette.text,
+                ),
+              ),
+              const SizedBox(height: 5),
+              Obx(() => Text(
+                    _tabSubtitle(selectedTab.value),
+                    style: TextStyle(fontSize: 12.5, color: palette.muted),
+                  )),
+              const SizedBox(height: 12),
+              UuiSettingsSearch(onSelect: _selectTab),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
-  Widget _buildTabItem(UuPalette palette, _TabInfo tab, bool selected) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 24),
-      child: InkWell(
-        onTap: () {
-          final index = DesktopSettingPage.tabKeys.indexOf(tab.key);
-          if (index == -1) return;
-          if (selectedTab.value != tab.key) {
-            controller.jumpToPage(index);
-          }
-          selectedTab.value = tab.key;
-        },
-        hoverColor: Colors.transparent,
-        child: IntrinsicWidth(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 10),
-                child: Text(
-                  translate(tab.label),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                    color: selected
-                        ? palette.accent
-                        : palette.text.withOpacity(0.72),
-                  ),
+  Widget _buildSettingsNav(UuiTheme palette) {
+    final tabs = {for (final t in _settingTabs()) t.key: t};
+    return Container(
+      width: 206,
+      decoration: BoxDecoration(
+        color: palette.panelBg,
+        border: Border(right: BorderSide(color: palette.border)),
+      ),
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(10, 10, 10, 16),
+        child: Obx(() {
+          final selected = selectedTab.value;
+          final children = <Widget>[];
+          uuiSettingsTabGroups.forEach((groupName, keys) {
+            final items =
+                keys.map((k) => tabs[k]).whereType<_TabInfo>().toList();
+            if (items.isEmpty) return;
+            children.add(Padding(
+              padding: const EdgeInsets.fromLTRB(8, 12, 8, 6),
+              child: Text(
+                translate(groupName),
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.3,
+                  color: palette.muted,
                 ),
               ),
-              Container(
-                height: 2,
-                color: selected ? palette.accent : Colors.transparent,
-              ),
-            ],
+            ));
+            for (final tab in items) {
+              children.add(_buildNavItem(palette, tab, tab.key == selected));
+            }
+          });
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: children,
+          );
+        }),
+      ),
+    );
+  }
+
+  Widget _buildNavItem(UuiTheme palette, _TabInfo tab, bool selected) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 1),
+      child: Material(
+        color: selected ? palette.accentSoft : Colors.transparent,
+        borderRadius: BorderRadius.circular(10),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          hoverColor: palette.hover,
+          onTap: () => _selectTab(tab.key),
+          child: SizedBox(
+            height: 46,
+            child: Row(
+              children: [
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 150),
+                  width: 3,
+                  height: selected ? 22 : 0,
+                  decoration: BoxDecoration(
+                    color: palette.accent,
+                    borderRadius: const BorderRadius.horizontal(
+                        right: Radius.circular(3)),
+                  ),
+                ),
+                const SizedBox(width: 7),
+                Container(
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    color: selected ? palette.accent : palette.canvas,
+                    borderRadius: BorderRadius.circular(9),
+                    border: Border.all(
+                      color: selected ? palette.accent : palette.border,
+                    ),
+                  ),
+                  child: Icon(
+                    selected ? tab.selected : tab.unselected,
+                    size: 16,
+                    color: selected ? Colors.white : palette.secondary,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    translate(tab.label),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                      color: selected ? palette.accent : palette.text,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+              ],
+            ),
           ),
         ),
       ),
@@ -553,10 +622,10 @@ class _GeneralState extends State<_General> {
 
   @override
   Widget build(BuildContext context) {
-    return _settingsScroll([
+    return UuiSettingsScroll(children: [
       if (!isWeb) service(),
       theme(),
-      _Card(title: 'Language', children: [language()]),
+      UuiSettingsCard(title: 'Language', children: [language()]),
       if (!isWeb) hwcodec(),
       if (!isWeb) audio(context),
       if (!isWeb) record(context),
@@ -584,7 +653,7 @@ class _GeneralState extends State<_General> {
       };
       List<String> modifierValues() =>
           [for (final key in kKeymapModifierKeys) modifierLabels[key] ?? key];
-      return _Card(title: 'Keyboard', children: [
+      return UuiSettingsCard(title: 'Keyboard', children: [
         _OptionCheckBox(
           context,
           'Enable keyboard shortcuts in remote session',
@@ -611,18 +680,12 @@ class _GeneralState extends State<_General> {
           ),
           _ShortcutsConfigureRow(),
         ],
-        Padding(
-          padding: const EdgeInsets.fromLTRB(15, 12, 15, 10),
+        UuiField(
+          title: 'Modifier key mapping',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                translate('Modifier key mapping'),
-                style: const TextStyle(
-                    fontSize: 15, fontWeight: FontWeight.w500),
-              ),
-              const SizedBox(height: 8),
-              ComboBox(
+              UuiSelect(
                 keys: const [
                   kKeymapPresetNone,
                   kKeymapPresetSwapCtrlMeta,
@@ -642,26 +705,27 @@ class _GeneralState extends State<_General> {
               if (keymap.preset == kKeymapPresetCustom)
                 for (final source in kKeymapModifierKeys)
                   Padding(
-                    padding: const EdgeInsets.only(top: 6),
-                    child: Row(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Expanded(
-                          child: Text(
-                            '${translate('Local')} ${modifierLabels[source]}',
-                            style: const TextStyle(fontSize: 15),
+                        Text(
+                          '${translate('Local')} ${modifierLabels[source]}',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w500,
+                            color: UuiTheme.of(context).secondary,
                           ),
                         ),
-                        SizedBox(
-                          width: 170,
-                          child: ComboBox(
-                            keys: kKeymapModifierKeys,
-                            values: modifierValues(),
-                            initialKey: keymap.custom[source] ?? source,
-                            onChanged: (target) async {
-                              await KeymapModel.setCustomModifier(source, target);
-                              setLocalState(() {});
-                            },
-                          ),
+                        const SizedBox(height: 6),
+                        UuiSelect(
+                          keys: kKeymapModifierKeys,
+                          values: modifierValues(),
+                          initialKey: keymap.custom[source] ?? source,
+                          onChanged: (target) async {
+                            await KeymapModel.setCustomModifier(source, target);
+                            setLocalState(() {});
+                          },
                         ),
                       ],
                     ),
@@ -692,22 +756,19 @@ class _GeneralState extends State<_General> {
     }
 
     final isOptFixed = isOptionFixed(kCommConfKeyTheme);
-    return _Card(title: 'Theme', children: [
-      _Radio<String>(context,
-          value: 'light',
-          groupValue: current,
-          label: 'Light',
-          onChanged: isOptFixed ? null : onChanged),
-      _Radio<String>(context,
-          value: 'dark',
-          groupValue: current,
-          label: 'Dark',
-          onChanged: isOptFixed ? null : onChanged),
-      _Radio<String>(context,
-          value: 'system',
-          groupValue: current,
-          label: 'Follow System',
-          onChanged: isOptFixed ? null : onChanged),
+    return UuiSettingsCard(title: 'Theme', children: [
+      UuiField(
+        child: UuiSelect(
+          keys: const ['light', 'dark', 'system'],
+          values: [
+            translate('Light'),
+            translate('Dark'),
+            translate('Follow System'),
+          ],
+          initialKey: current,
+          onChanged: isOptFixed ? null : onChanged,
+        ),
+      ),
     ]);
   }
 
@@ -724,7 +785,7 @@ class _GeneralState extends State<_General> {
         return const Offstage();
       }
 
-      return _Card(title: 'Service', children: [
+      return UuiSettingsCard(title: 'Service', children: [
         _Button(serviceStop.value ? 'Start' : 'Stop', () {
           () async {
             serviceBtnEnabled.value = false;
@@ -743,7 +804,10 @@ class _GeneralState extends State<_General> {
     final incomingOnly = bind.isIncomingOnly();
     final outgoingOnly = bind.isOutgoingOnly();
     final showAutoUpdate = (isWindows && bind.mainIsInstalled()) ||
-    (isMacOS && bind.mainIsInstalled() && bind.mainIsInstalledDaemon(prompt: false) && !bind.isCustomClient());
+        (isMacOS &&
+            bind.mainIsInstalled() &&
+            bind.mainIsInstalledDaemon(prompt: false) &&
+            !bind.isCustomClient());
     final children = <Widget>[
       if (!isWeb && isWindows && !incomingOnly)
         _OptionCheckBox(
@@ -935,10 +999,10 @@ class _GeneralState extends State<_General> {
           update: (_) {
             reloadAllWindows();
           },
-        ).marginOnly(left: _kCheckBoxLeftMargin * 3),
+        ),
       ));
     }
-    return _Card(title: 'Other', children: children);
+    return UuiSettingsCard(title: 'Other', children: children);
   }
 
   Widget wallpaper() {
@@ -952,26 +1016,32 @@ class _GeneralState extends State<_General> {
     }(), hasData: (data) {
       if (data is bool && data == true) {
         bool value = mainGetBoolOptionSync(kOptionAllowRemoveWallpaper);
-        return Row(
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Flexible(
-              child: _OptionCheckBox(
-                context,
-                'Remove wallpaper during incoming sessions',
-                kOptionAllowRemoveWallpaper,
-                update: (bool v) {
-                  setState(() {});
-                },
-              ),
+            _OptionCheckBox(
+              context,
+              'Remove wallpaper during incoming sessions',
+              kOptionAllowRemoveWallpaper,
+              update: (bool v) {
+                setState(() {});
+              },
             ),
             if (value)
-              _CountDownButton(
-                text: 'Test',
-                second: 5,
-                onPressed: () {
-                  bind.mainTestWallpaper(second: 5);
-                },
-              )
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Row(
+                  children: [
+                    _CountDownButton(
+                      text: 'Test',
+                      second: 5,
+                      onPressed: () {
+                        bind.mainTestWallpaper(second: 5);
+                      },
+                    ),
+                  ],
+                ),
+              ),
           ],
         );
       }
@@ -985,7 +1055,7 @@ class _GeneralState extends State<_General> {
     final vram = bind.mainHasVram();
     return Offstage(
       offstage: !(hwcodec || vram),
-      child: _Card(title: 'Hardware Codec', children: [
+      child: UuiSettingsCard(title: 'Hardware Codec', children: [
         _OptionCheckBox(
           context,
           'Enable hardware codec',
@@ -1006,16 +1076,18 @@ class _GeneralState extends State<_General> {
     }
 
     builder(devices, currentDevice, setDevice) {
-      final child = ComboBox(
-        keys: devices,
-        values: devices,
-        initialKey: currentDevice,
-        onChanged: (key) async {
-          setDevice(key);
-          setState(() {});
-        },
-      ).marginSymmetric(horizontal: _kContentHMargin);
-      return _Card(title: 'Audio Input Device', children: [child]);
+      final child = UuiField(
+        child: UuiSelect(
+          keys: devices,
+          values: devices,
+          initialKey: currentDevice,
+          onChanged: (key) async {
+            setDevice(key);
+            setState(() {});
+          },
+        ),
+      );
+      return UuiSettingsCard(title: 'Audio Input Device', children: [child]);
     }
 
     return AudioInput(builder: builder, isCm: false, isVoiceCall: false);
@@ -1042,7 +1114,7 @@ class _GeneralState extends State<_General> {
       String root_dir = map['root_dir']!;
       bool root_dir_exists = map['root_dir_exists']!;
       bool user_dir_exists = map['user_dir_exists']!;
-      return _Card(title: 'Recording', children: [
+      return UuiSettingsCard(title: 'Recording', children: [
         if (!bind.isOutgoingOnly())
           _OptionCheckBox(context, 'Automatically record incoming sessions',
               kOptionAllowAutoRecordIncoming),
@@ -1051,69 +1123,57 @@ class _GeneralState extends State<_General> {
               kOptionAllowAutoRecordOutgoing,
               isServer: false),
         if (showRootDir && !bind.isOutgoingOnly())
-          Row(
-            children: [
-              Text(
-                  '${translate(bind.isIncomingOnly() ? "Directory" : "Incoming")}:'),
-              Expanded(
-                child: GestureDetector(
-                    onTap: root_dir_exists
-                        ? () => launchUrl(Uri.file(root_dir))
-                        : null,
-                    child: Text(
-                      root_dir,
-                      softWrap: true,
-                      style: root_dir_exists
-                          ? const TextStyle(
-                              decoration: TextDecoration.underline)
-                          : null,
-                    )).marginOnly(left: 10),
-              ),
-            ],
-          ).marginOnly(left: _kContentHMargin),
+          UuiField(
+            title: bind.isIncomingOnly() ? 'Directory' : 'Incoming',
+            child: GestureDetector(
+              onTap:
+                  root_dir_exists ? () => launchUrl(Uri.file(root_dir)) : null,
+              child: UuiValueBox(text: root_dir),
+            ),
+          ),
         if (!(showRootDir && bind.isIncomingOnly()))
-          Row(
-            children: [
-              Text(
-                  '${translate((showRootDir && !bind.isOutgoingOnly()) ? "Outgoing" : "Directory")}:'),
-              Expanded(
-                child: GestureDetector(
-                    onTap: user_dir_exists
-                        ? () => launchUrl(Uri.file(user_dir))
-                        : null,
-                    child: Text(
-                      user_dir,
-                      softWrap: true,
-                      style: user_dir_exists
-                          ? const TextStyle(
-                              decoration: TextDecoration.underline)
-                          : null,
-                    )).marginOnly(left: 10),
-              ),
-              ElevatedButton(
-                      onPressed: isOptionFixed(kOptionVideoSaveDirectory)
-                          ? null
-                          : () async {
-                              String? initialDirectory;
-                              if (await Directory.fromUri(
-                                      Uri.directory(user_dir))
-                                  .exists()) {
-                                initialDirectory = user_dir;
-                              }
-                              String? selectedDirectory =
-                                  await FilePicker.platform.getDirectoryPath(
-                                      initialDirectory: initialDirectory);
-                              if (selectedDirectory != null) {
-                                await bind.mainSetLocalOption(
-                                    key: kOptionVideoSaveDirectory,
-                                    value: selectedDirectory);
-                                setState(() {});
-                              }
-                            },
-                      child: Text(translate('Change')))
-                  .marginOnly(left: 5),
-            ],
-          ).marginOnly(left: _kContentHMargin),
+          UuiField(
+            title: (showRootDir && !bind.isOutgoingOnly())
+                ? 'Outgoing'
+                : 'Directory',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                GestureDetector(
+                  onTap: user_dir_exists
+                      ? () => launchUrl(Uri.file(user_dir))
+                      : null,
+                  child: UuiValueBox(text: user_dir),
+                ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: isOptionFixed(kOptionVideoSaveDirectory)
+                        ? null
+                        : () async {
+                            String? initialDirectory;
+                            if (await Directory.fromUri(Uri.directory(user_dir))
+                                .exists()) {
+                              initialDirectory = user_dir;
+                            }
+                            String? selectedDirectory =
+                                await FilePicker.platform.getDirectoryPath(
+                                    initialDirectory: initialDirectory);
+                            if (selectedDirectory != null) {
+                              await bind.mainSetLocalOption(
+                                  key: kOptionVideoSaveDirectory,
+                                  value: selectedDirectory);
+                              setState(() {});
+                            }
+                          },
+                    style: uuiBlockButtonStyle(context),
+                    child: Text(translate('Change')),
+                  ),
+                ),
+              ],
+            ),
+          ),
       ]);
     });
   }
@@ -1135,18 +1195,20 @@ class _GeneralState extends State<_General> {
         currentKey = defaultOptionLang;
       }
       final isOptFixed = isOptionFixed(kCommConfKeyLang);
-      return ComboBox(
-        keys: keys,
-        values: values,
-        initialKey: currentKey,
-        onChanged: (key) async {
-          await bind.mainSetLocalOption(key: kCommConfKeyLang, value: key);
-          if (isWeb) reloadCurrentWindow();
-          if (!isWeb) reloadAllWindows();
-          if (!isWeb) bind.mainChangeLanguage(lang: key);
-        },
-        enabled: !isOptFixed,
-      ).marginSymmetric(horizontal: _kContentHMargin);
+      return UuiField(
+        child: UuiSelect(
+          keys: keys,
+          values: values,
+          initialKey: currentKey,
+          onChanged: (key) async {
+            await bind.mainSetLocalOption(key: kCommConfKeyLang, value: key);
+            if (isWeb) reloadCurrentWindow();
+            if (!isWeb) reloadAllWindows();
+            if (!isWeb) bind.mainChangeLanguage(lang: key);
+          },
+          enabled: !isOptFixed,
+        ),
+      );
     });
   }
 
@@ -1178,13 +1240,12 @@ class _GeneralState extends State<_General> {
           offstage: !enabled,
           child: Tooltip(
             message: translate('relay-fallback-delay-tip'),
-            child: _SubLabeledWidget(
-              context,
-              'Relay fallback delay in seconds',
-              Row(children: [
-                SizedBox(
-                  width: 95,
-                  child: TextField(
+            child: UuiField(
+              title: 'Relay fallback delay in seconds',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextField(
                     controller: controller,
                     enabled: enabled && !isOptFixed,
                     onChanged: (v) => typed.value = v,
@@ -1194,34 +1255,42 @@ class _GeneralState extends State<_General> {
                       FilteringTextInputFormatter.allow(
                           RegExp(r'^([0-9]|[1-9][0-9])(\.[0-9]?)?$')),
                     ],
-                    decoration: const InputDecoration(
-                      hintText: '2.5',
-                      contentPadding:
-                          EdgeInsets.symmetric(vertical: 12, horizontal: 12),
-                    ),
-                  ).workaroundFreezeLinuxMint().marginOnly(right: 15),
-                ),
-                Obx(() => Offstage(
-                      offstage: typed.value.trim() == saved.value.trim(),
-                      child: ElevatedButton(
-                        onPressed: enabled &&
-                                !isOptFixed &&
-                                !typed.value.trim().endsWith('.') &&
-                                double.tryParse(typed.value.trim()) != 0
-                            ? () async {
-                                final v = controller.text.trim();
-                                await bind.mainSetLocalOption(
-                                    key: kOptionRelayFallbackDelay, value: v);
-                                if (controller.text != v) controller.text = v;
-                                typed.value = v;
-                                saved.value = v;
-                              }
-                            : null,
-                        child: Text(translate('Apply')),
-                      ),
-                    ))
-              ]),
-              enabled: enabled && !isOptFixed,
+                    style: TextStyle(
+                        fontSize: 13.5, color: UuiTheme.of(context).text),
+                    decoration: uuiInputDecoration(context,
+                        hintText: '2.5', enabled: enabled && !isOptFixed),
+                  ).workaroundFreezeLinuxMint(),
+                  Obx(() => Offstage(
+                        offstage: typed.value.trim() == saved.value.trim(),
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 10),
+                          child: SizedBox(
+                            width: double.infinity,
+                            child: ElevatedButton(
+                              style: uuiBlockButtonStyle(context),
+                              onPressed: enabled &&
+                                      !isOptFixed &&
+                                      !typed.value.trim().endsWith('.') &&
+                                      double.tryParse(typed.value.trim()) != 0
+                                  ? () async {
+                                      final v = controller.text.trim();
+                                      await bind.mainSetLocalOption(
+                                          key: kOptionRelayFallbackDelay,
+                                          value: v);
+                                      if (controller.text != v) {
+                                        controller.text = v;
+                                      }
+                                      typed.value = v;
+                                      saved.value = v;
+                                    }
+                                  : null,
+                              child: Text(translate('Apply')),
+                            ),
+                          ),
+                        ),
+                      ))
+                ],
+              ),
             ),
           ),
         );
@@ -1253,22 +1322,19 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-      child: _settingsBody(
-        preventMouseKeyBuilder(
-          block: locked,
-          child: _SettingsGrid(children: [
-            permissions(context),
-            password(context),
-            _Card(title: '2FA', children: [tfa()]),
-            if (!isChangeIdDisabled())
-              _Card(title: 'ID', children: [changeId()]),
-            more(context),
-          ]),
-        ),
+    return UuiSettingsScroll(children: [
+      preventMouseKeyBuilder(
+        block: locked,
+        child: UuiSettingsColumn(children: [
+          permissions(context),
+          password(context),
+          UuiSettingsCard(title: '2FA', children: [tfa()]),
+          if (!isChangeIdDisabled())
+            UuiSettingsCard(title: 'ID', children: [changeId()]),
+          more(context),
+        ]),
       ),
-    );
+    ]);
   }
 
   Widget tfa() {
@@ -1293,27 +1359,13 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
         }
       }
 
-      final tfa = GestureDetector(
-        child: InkWell(
-          child: Obx(() => Row(
-                children: [
-                  Checkbox(
-                          value: has2fa.value,
-                          onChanged: enabled ? onChanged : null)
-                      .marginOnly(right: 5),
-                  Expanded(
-                      child: Text(
-                    translate('enable-2fa-title'),
-                    style:
-                        TextStyle(color: disabledTextColor(context, enabled)),
-                  ))
-                ],
-              )),
-        ),
-        onTap: () {
-          onChanged(!has2fa.value);
-        },
-      ).marginOnly(left: _kCheckBoxLeftMargin);
+      final tfa = Obx(() => UuiField(
+            title: 'enable-2fa-title',
+            child: UuiToggleTile(
+              value: has2fa.value,
+              onChanged: enabled ? (v) => onChanged(v) : null,
+            ),
+          ));
       if (!has2fa.value) {
         return tfa;
       }
@@ -1333,76 +1385,63 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
         }
       }
 
-      final bot = GestureDetector(
-        child: Tooltip(
-          waitDuration: Duration(milliseconds: 300),
-          message: translate("enable-bot-tip"),
-          child: InkWell(
-              child: Obx(() => Row(
-                    children: [
-                      Checkbox(
-                              value: hasBot.value,
-                              onChanged: enabled ? onChangedBot : null)
-                          .marginOnly(right: 5),
-                      Expanded(
-                          child: Text(
-                        translate('Telegram bot'),
-                        style: TextStyle(
-                            color: disabledTextColor(context, enabled)),
-                      ))
-                    ],
-                  ))),
-        ),
-        onTap: () {
-          onChangedBot(!hasBot.value);
-        },
-      ).marginOnly(left: _kCheckBoxLeftMargin + 30);
-
-      final trust = Row(
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Flexible(
-            child: Tooltip(
-              waitDuration: Duration(milliseconds: 300),
-              message: translate("enable-trusted-devices-tip"),
-              child: _OptionCheckBox(context, "Enable trusted devices",
-                  kOptionEnableTrustedDevices,
-                  optSetter: (key, value) async {
+          tfa,
+          Tooltip(
+            waitDuration: Duration(milliseconds: 300),
+            message: translate("enable-bot-tip"),
+            child: Obx(() => UuiField(
+                  title: 'Telegram bot',
+                  child: UuiToggleTile(
+                    value: hasBot.value,
+                    onChanged: enabled ? (v) => onChangedBot(v) : null,
+                  ),
+                )),
+          ),
+          Tooltip(
+            waitDuration: Duration(milliseconds: 300),
+            message: translate("enable-trusted-devices-tip"),
+            child: _OptionCheckBox(
+              context,
+              "Enable trusted devices",
+              kOptionEnableTrustedDevices,
+              optSetter: (key, value) async {
                 try {
                   await mainSetBoolOption(key, value);
                 } catch (error) {
                   showToast(error.toString());
                 }
               },
-                  enabled: !locked, update: (v) {
+              enabled: !locked,
+              update: (v) {
                 setState(() {});
-              }),
+              },
             ),
           ),
           if (mainGetBoolOptionSync(kOptionEnableTrustedDevices))
-            ElevatedButton(
-                onPressed: locked
-                    ? null
-                    : () {
-                        manageTrustedDeviceDialog();
-                      },
-                child: Text(translate('Manage trusted devices')))
-        ],
-      ).marginOnly(left: 30);
-
-      return Column(
-        children: [
-          tfa,
-          bot,
-          trust,
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: SizedBox(
+                width: double.infinity,
+                child: ElevatedButton(
+                  style: uuiBlockButtonStyle(context),
+                  onPressed: locked
+                      ? null
+                      : () {
+                          manageTrustedDeviceDialog();
+                        },
+                  child: Text(translate('Manage trusted devices')),
+                ),
+              ),
+            ),
           if (mainGetBoolOptionSync(kOptionEnableTrustedDevices))
             trustedDeviceExpiration(
               enabled: !locked,
               onChanged: () {
                 if (mounted) setState(() {});
               },
-            ).marginOnly(
-              left: _kCheckBoxLeftMargin + 20 + _kContentHSubMargin,
-              top: _kContentHMargin,
             ),
         ],
       );
@@ -1450,8 +1489,9 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
           break;
       }
 
-      return _Card(title: 'Permissions', children: [
-        ComboBox(
+      return UuiSettingsCard(title: 'Permissions', children: [
+        UuiField(
+          child: UuiSelect(
             keys: [
               defaultOptionAccessMode,
               'full',
@@ -1467,7 +1507,9 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
             onChanged: (mode) async {
               await bind.mainSetOption(key: kOptionAccessMode, value: mode);
               setState(() {});
-            }).marginSymmetric(horizontal: _kContentHMargin),
+            },
+          ),
+        ),
         Column(
           children: [
             _OptionCheckBox(
@@ -1567,63 +1609,27 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
                   ))
               .toList();
 
-          var onChanged = tmpEnabled && !locked
-              ? (value) {
-                  if (value != null) {
-                    () async {
-                      await model.setTemporaryPasswordLength(value.toString());
-                      await model.updatePasswordModel();
-                    }();
-                  }
+          final onLengthChanged = tmpEnabled && !locked
+              ? (String value) {
+                  () async {
+                    await model.setTemporaryPasswordLength(value);
+                    await model.updatePasswordModel();
+                  }();
                 }
               : null;
-          List<Widget> lengthRadios = ['6', '8', '10']
-              .map((value) => GestureDetector(
-                    child: Row(
-                      children: [
-                        Radio(
-                            value: value,
-                            groupValue: model.temporaryPasswordLength,
-                            onChanged: onChanged),
-                        Text(
-                          value,
-                          style: TextStyle(
-                              color: disabledTextColor(
-                                  context, onChanged != null)),
-                        ),
-                      ],
-                    ).paddingOnly(right: 10),
-                    onTap: () => onChanged?.call(value),
-                  ))
-              .toList();
 
           final isOptFixedNumOTP =
               isOptionFixed(kOptionAllowNumericOneTimePassword);
           final isNumOPTChangable = !isOptFixedNumOTP && tmpEnabled && !locked;
-          final numericOneTimePassword = GestureDetector(
-            child: InkWell(
-                child: Row(
-              children: [
-                Checkbox(
-                        value: model.allowNumericOneTimePassword,
-                        onChanged: isNumOPTChangable
-                            ? (bool? v) {
-                                model.switchAllowNumericOneTimePassword();
-                              }
-                            : null)
-                    .marginOnly(right: 5),
-                Expanded(
-                    child: Text(
-                  translate('Numeric one-time password'),
-                  style: TextStyle(
-                      color: disabledTextColor(context, isNumOPTChangable)),
-                ))
-              ],
-            )),
-            onTap: isNumOPTChangable
-                ? () => model.switchAllowNumericOneTimePassword()
-                : null,
-          ).marginOnly(left: _kContentHSubMargin - 5);
+          final numericOneTimePassword = UuiField(
+            title: 'Numeric one-time password',
+            child: UuiToggleTile(
+              value: model.allowNumericOneTimePassword,
+              onChanged: isNumOPTChangable
+                  ? (v) => model.switchAllowNumericOneTimePassword()
+                  : null,
+            ),
+          );
 
           final modeKeys = <String>[
             'password',
@@ -1642,32 +1648,33 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
           final usePassword = model.approveMode != 'click';
 
           final isApproveModeFixed = isOptionFixed(kOptionApproveMode);
-          return _Card(title: 'Password', children: [
-            ComboBox(
-              enabled: !locked && !isApproveModeFixed,
-              keys: modeKeys,
-              values: modeValues,
-              initialKey: modeInitialKey,
-              onChanged: (key) => model.setApproveMode(key),
-            ).marginOnly(left: _kContentHMargin),
+          return UuiSettingsCard(title: 'Password', children: [
+            UuiField(
+              child: UuiSelect(
+                enabled: !locked && !isApproveModeFixed,
+                keys: modeKeys,
+                values: modeValues,
+                initialKey: modeInitialKey,
+                onChanged: (key) => model.setApproveMode(key),
+              ),
+            ),
             if (usePassword) radios[0],
             if (usePassword)
-              _SubLabeledWidget(
-                  context,
-                  'One-time password length',
-                  Row(
-                    children: [
-                      ...lengthRadios,
-                    ],
-                  ),
-                  enabled: tmpEnabled && !locked),
+              UuiField(
+                title: 'One-time password length',
+                child: UuiSelect(
+                  keys: const ['6', '8', '10'],
+                  values: const ['6', '8', '10'],
+                  initialKey: model.temporaryPasswordLength.toString(),
+                  enabled: tmpEnabled && !locked,
+                  onChanged: onLengthChanged,
+                ),
+              ),
             if (usePassword) numericOneTimePassword,
             if (usePassword) radios[1],
             if (usePassword && !isChangePermanentPasswordDisabled())
               _SubButton('Set permanent password', setPasswordDialog,
                   permEnabled && !locked),
-            // if (usePassword)
-            //   hide_cm(!locked).marginOnly(left: _kContentHSubMargin - 6),
             if (usePassword) radios[2],
           ]);
         })));
@@ -1675,7 +1682,7 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
 
   Widget more(BuildContext context) {
     bool enabled = !locked;
-    return _Card(title: 'Security', children: [
+    return UuiSettingsCard(title: 'Security', children: [
       shareRdp(context, enabled),
       _OptionCheckBox(context, 'Deny LAN discovery', 'enable-lan-discovery',
           reverse: true, enabled: enabled),
@@ -1702,21 +1709,13 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
     bool value = bind.mainIsShareRdp();
     return Offstage(
       offstage: !(isWindows && bind.mainIsInstalled()),
-      child: GestureDetector(
-          child: Row(
-            children: [
-              Checkbox(
-                      value: value,
-                      onChanged: enabled ? (_) => onChanged(!value) : null)
-                  .marginOnly(right: 5),
-              Expanded(
-                child: Text(translate('Enable RDP session sharing'),
-                    style:
-                        TextStyle(color: disabledTextColor(context, enabled))),
-              )
-            ],
-          ).marginOnly(left: _kCheckBoxLeftMargin),
-          onTap: enabled ? () => onChanged(!value) : null),
+      child: UuiField(
+        title: 'Enable RDP session sharing',
+        child: UuiToggleTile(
+          value: value,
+          onChanged: enabled ? (v) => onChanged(v) : null,
+        ),
+      ),
     );
   }
 
@@ -1738,13 +1737,12 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
           final isOptFixed = isOptionFixed(kOptionDirectAccessPort);
           return Offstage(
             offstage: !enabled,
-            child: _SubLabeledWidget(
-              context,
-              'Port',
-              Row(children: [
-                SizedBox(
-                  width: 95,
-                  child: TextField(
+            child: UuiField(
+              title: 'Port',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextField(
                     controller: controller,
                     enabled: enabled && !locked && !isOptFixed,
                     onChanged: (_) => applyEnabled.value = true,
@@ -1752,31 +1750,35 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
                       FilteringTextInputFormatter.allow(RegExp(
                           r'^([0-9]|[1-9]\d|[1-9]\d{2}|[1-9]\d{3}|[1-5]\d{4}|6[0-4]\d{3}|65[0-4]\d{2}|655[0-2]\d|6553[0-5])$')),
                     ],
-                    decoration: const InputDecoration(
-                      hintText: '21118',
-                      contentPadding:
-                          EdgeInsets.symmetric(vertical: 12, horizontal: 12),
-                    ),
-                  ).workaroundFreezeLinuxMint().marginOnly(right: 15),
-                ),
-                Obx(() => ElevatedButton(
-                      onPressed: applyEnabled.value &&
-                              enabled &&
-                              !locked &&
-                              !isOptFixed
-                          ? () async {
-                              applyEnabled.value = false;
-                              await bind.mainSetOption(
-                                  key: kOptionDirectAccessPort,
-                                  value: controller.text);
-                            }
-                          : null,
-                      child: Text(
-                        translate('Apply'),
-                      ),
-                    ))
-              ]),
-              enabled: enabled && !locked && !isOptFixed,
+                    style: TextStyle(
+                        fontSize: 13.5, color: UuiTheme.of(context).text),
+                    decoration: uuiInputDecoration(context,
+                        hintText: '21118',
+                        enabled: enabled && !locked && !isOptFixed),
+                  ).workaroundFreezeLinuxMint(),
+                  Obx(() => Padding(
+                        padding: const EdgeInsets.only(top: 10),
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: ElevatedButton(
+                            style: uuiBlockButtonStyle(context),
+                            onPressed: applyEnabled.value &&
+                                    enabled &&
+                                    !locked &&
+                                    !isOptFixed
+                                ? () async {
+                                    applyEnabled.value = false;
+                                    await bind.mainSetOption(
+                                        key: kOptionDirectAccessPort,
+                                        value: controller.text);
+                                  }
+                                : null,
+                            child: Text(translate('Apply')),
+                          ),
+                        ),
+                      ))
+                ],
+              ),
             ),
           );
         }
@@ -1800,39 +1802,20 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
       }
 
       final isOptFixed = isOptionFixed(kOptionWhitelist);
-      return GestureDetector(
-        child: Tooltip(
-          message: translate('whitelist_tip'),
-          child: Obx(() => Row(
-                children: [
-                  Checkbox(
-                          value: hasWhitelist.value,
-                          onChanged: enabled && !isOptFixed ? onChanged : null)
-                      .marginOnly(right: 5),
-                  Offstage(
-                    offstage: !hasWhitelist.value,
-                    child: MouseRegion(
-                      child: const Icon(Icons.warning_amber_rounded,
-                              color: Color.fromARGB(255, 255, 204, 0))
-                          .marginOnly(right: 5),
-                      cursor: SystemMouseCursors.click,
-                    ),
-                  ),
-                  Expanded(
-                      child: Text(
-                    translate('Use IP Whitelisting'),
-                    style:
-                        TextStyle(color: disabledTextColor(context, enabled)),
-                  ))
-                ],
-              )),
-        ),
-        onTap: enabled
-            ? () {
-                onChanged(!hasWhitelist.value);
-              }
-            : null,
-      ).marginOnly(left: _kCheckBoxLeftMargin);
+      return Tooltip(
+        message: translate('whitelist_tip'),
+        child: Obx(() => UuiField(
+              title: 'Use IP Whitelisting',
+              trailing: hasWhitelist.value
+                  ? const Icon(Icons.warning_amber_rounded,
+                      size: 16, color: Color(0xFFFFCC00))
+                  : null,
+              child: UuiToggleTile(
+                value: hasWhitelist.value,
+                onChanged: enabled && !isOptFixed ? (v) => onChanged(v) : null,
+              ),
+            )),
+      );
     }
 
     return tmpWrapper();
@@ -1850,38 +1833,20 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
     }
 
     final isOptFixed = isOptionFixed(kOptionIdWhitelist);
-    return GestureDetector(
-      child: Tooltip(
-        message: translate('id_whitelist_tip'),
-        child: Obx(() => Row(
-              children: [
-                Checkbox(
-                        value: hasIdWhitelist.value,
-                        onChanged: enabled && !isOptFixed ? onChanged : null)
-                    .marginOnly(right: 5),
-                Offstage(
-                  offstage: !hasIdWhitelist.value,
-                  child: MouseRegion(
-                    child: const Icon(Icons.warning_amber_rounded,
-                            color: Color.fromARGB(255, 255, 204, 0))
-                        .marginOnly(right: 5),
-                    cursor: SystemMouseCursors.click,
-                  ),
-                ),
-                Expanded(
-                    child: Text(
-                  translate('Use ID whitelisting'),
-                  style: TextStyle(color: disabledTextColor(context, enabled)),
-                ))
-              ],
-            )),
-      ),
-      onTap: enabled
-          ? () {
-              onChanged(!hasIdWhitelist.value);
-            }
-          : null,
-    ).marginOnly(left: _kCheckBoxLeftMargin);
+    return Tooltip(
+      message: translate('id_whitelist_tip'),
+      child: Obx(() => UuiField(
+            title: 'Use ID whitelisting',
+            trailing: hasIdWhitelist.value
+                ? const Icon(Icons.warning_amber_rounded,
+                    size: 16, color: Color(0xFFFFCC00))
+                : null,
+            child: UuiToggleTile(
+              value: hasIdWhitelist.value,
+              onChanged: enabled && !isOptFixed ? (v) => onChanged(v) : null,
+            ),
+          )),
+    );
   }
 
   Widget hide_cm(bool enabled) {
@@ -1941,13 +1906,12 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
         final isOptFixed = isOptionFixed(kOptionAutoDisconnectTimeout);
         return Offstage(
           offstage: !enabled,
-          child: _SubLabeledWidget(
-            context,
-            'Timeout in minutes',
-            Row(children: [
-              SizedBox(
-                width: 95,
-                child: TextField(
+          child: UuiField(
+            title: 'Timeout in minutes',
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
                   controller: controller,
                   enabled: enabled && !locked && !isOptFixed,
                   onChanged: (_) => applyEnabled.value = true,
@@ -1955,29 +1919,35 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
                     FilteringTextInputFormatter.allow(RegExp(
                         r'^([0-9]|[1-9]\d|[1-9]\d{2}|[1-9]\d{3}|[1-5]\d{4}|6[0-4]\d{3}|65[0-4]\d{2}|655[0-2]\d|6553[0-5])$')),
                   ],
-                  decoration: const InputDecoration(
-                    hintText: '10',
-                    contentPadding:
-                        EdgeInsets.symmetric(vertical: 12, horizontal: 12),
-                  ),
-                ).workaroundFreezeLinuxMint().marginOnly(right: 15),
-              ),
-              Obx(() => ElevatedButton(
-                    onPressed:
-                        applyEnabled.value && enabled && !locked && !isOptFixed
-                            ? () async {
-                                applyEnabled.value = false;
-                                await bind.mainSetOption(
-                                    key: kOptionAutoDisconnectTimeout,
-                                    value: controller.text);
-                              }
-                            : null,
-                    child: Text(
-                      translate('Apply'),
-                    ),
-                  ))
-            ]),
-            enabled: enabled && !locked && !isOptFixed,
+                  style: TextStyle(
+                      fontSize: 13.5, color: UuiTheme.of(context).text),
+                  decoration: uuiInputDecoration(context,
+                      hintText: '10',
+                      enabled: enabled && !locked && !isOptFixed),
+                ).workaroundFreezeLinuxMint(),
+                Obx(() => Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: ElevatedButton(
+                          style: uuiBlockButtonStyle(context),
+                          onPressed: applyEnabled.value &&
+                                  enabled &&
+                                  !locked &&
+                                  !isOptFixed
+                              ? () async {
+                                  applyEnabled.value = false;
+                                  await bind.mainSetOption(
+                                      key: kOptionAutoDisconnectTimeout,
+                                      value: controller.text);
+                                }
+                              : null,
+                          child: Text(translate('Apply')),
+                        ),
+                      ),
+                    ))
+              ],
+            ),
           ),
         );
       }(),
@@ -2017,83 +1987,8 @@ class _NetworkState extends State<_Network> with AutomaticKeepAliveClientMixin {
       return Offstage();
     }
 
-    // Helper function to create network setting ListTiles
-    Widget listTile({
-      required IconData icon,
-      required String title,
-      VoidCallback? onTap,
-      Widget? trailing,
-      bool showTooltip = false,
-      String tooltipMessage = '',
-    }) {
-      final titleWidget = showTooltip
-          ? Row(
-              children: [
-                Tooltip(
-                  waitDuration: Duration(milliseconds: 1000),
-                  message: translate(tooltipMessage),
-                  child: Row(
-                    children: [
-                      Text(
-                        translate(title),
-                        style: TextStyle(fontSize: _kContentFontSize),
-                      ),
-                      SizedBox(width: 5),
-                      Icon(
-                        Icons.help_outline,
-                        size: 14,
-                        color: Theme.of(context)
-                            .textTheme
-                            .titleLarge
-                            ?.color
-                            ?.withOpacity(0.7),
-                      ),
-                    ],
-                  ),
-                ),
-              ],
-            )
-          : Text(
-              translate(title),
-              style: TextStyle(fontSize: _kContentFontSize),
-            );
-
-      return ListTile(
-        leading: Icon(icon, color: _accentColor),
-        title: titleWidget,
-        onTap: onTap,
-        trailing: trailing,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
-        ),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 15),
-        minLeadingWidth: 0,
-        horizontalTitleGap: 10,
-      );
-    }
-
-    Widget switchWidget(IconData icon, String title, String tooltipMessage,
-            String optionKey) =>
-        listTile(
-          icon: icon,
-          title: title,
-          showTooltip: true,
-          tooltipMessage: tooltipMessage,
-          trailing: Switch(
-            value: mainGetBoolOptionSync(optionKey),
-            onChanged: isOptionFixed(optionKey)
-                ? null
-                : (value) {
-                    mainSetBoolOption(optionKey, value);
-                    setState(() {});
-                  },
-          ),
-        );
-
     final outgoingOnly = bind.isOutgoingOnly();
 
-    // UU prototype network cards: collapsible accordion grouped as
-    // 打洞与连接 / 服务器 / 代理 / 高级, with all original settings retained.
     Widget nonPublicServerTile(Widget Function() builder) {
       if (isWeb) return Offstage();
       return futureBuilder(
@@ -2103,73 +1998,78 @@ class _NetworkState extends State<_Network> with AutomaticKeepAliveClientMixin {
       );
     }
 
-    final disableUdpTile = () => !outgoingOnly
-        ? listTile(
-            icon: Icons.lan_outlined,
-            title: 'Disable UDP',
-            showTooltip: true,
-            tooltipMessage:
+    return UuiSettingsScroll(children: [
+      UuiSettingsCard(title: 'Punching and Connection', children: [
+        nonPublicServerTile(() {
+          if (outgoingOnly) return Offstage();
+          return Tooltip(
+            message:
                 '${translate('disable-udp-tip')}\n\n${translate('server-oss-not-support-tip')}',
-            trailing: Switch(
+            child: UuiToggleField(
+              title: 'Disable UDP',
               value: bind.mainGetOptionSync(key: kOptionDisableUdp) == 'Y',
               onChanged: isOptionFixed(kOptionDisableUdp)
                   ? null
                   : (value) async {
                       await bind.mainSetOption(
-                          key: kOptionDisableUdp,
-                          value: value ? 'Y' : 'N');
+                          key: kOptionDisableUdp, value: value ? 'Y' : 'N');
                       setState(() {});
                     },
             ),
-          )
-        : Offstage();
-
-    return _settingsScroll([
-      _UuAccordionCard(
-        title: 'Punching and Connection',
-        initiallyExpanded: true,
-        children: [
-          nonPublicServerTile(disableUdpTile),
-          if (!hideWebSocket)
-            switchWidget(
-                Icons.web_asset_outlined,
-                'Use WebSocket',
+          );
+        }),
+        if (!hideWebSocket)
+          Tooltip(
+            message:
                 '${translate('websocket_tip')}\n\n${translate('server-oss-not-support-tip')}',
-                kOptionAllowWebSocket),
-        ],
-      ),
+            child: UuiToggleField(
+              title: 'Use WebSocket',
+              value: mainGetBoolOptionSync(kOptionAllowWebSocket),
+              onChanged: isOptionFixed(kOptionAllowWebSocket)
+                  ? null
+                  : (value) {
+                      mainSetBoolOption(kOptionAllowWebSocket, value);
+                      setState(() {});
+                    },
+            ),
+          ),
+      ]),
       if (!hideServer)
-        _UuAccordionCard(
-          title: 'Server',
-          children: [
-            listTile(
-              icon: Icons.dns_outlined,
-              title: 'ID/Relay Server',
+        UuiSettingsCard(title: 'Server', children: [
+          UuiField(
+            child: UuiActionTile(
+              label: translate('ID/Relay Server'),
+              leading: Icons.dns_outlined,
               onTap: () => showServerSettings(gFFI.dialogManager, setState),
             ),
-          ],
-        ),
+          ),
+        ]),
       if (!hideProxy)
-        _UuAccordionCard(
-          title: 'Proxy',
-          children: [
-            listTile(
-              icon: Icons.network_ping_outlined,
-              title: 'Socks5/Http(s) Proxy',
+        UuiSettingsCard(title: 'Proxy', children: [
+          UuiField(
+            child: UuiActionTile(
+              label: translate('Socks5/Http(s) Proxy'),
+              leading: Icons.network_ping_outlined,
               onTap: changeSocks5Proxy,
             ),
-          ],
-        ),
-      _UuAccordionCard(
-        title: 'Advanced',
-        children: [
-          nonPublicServerTile(() => switchWidget(
-              Icons.no_encryption_outlined,
-              'Allow insecure TLS fallback',
-              'allow-insecure-tls-fallback-tip',
-              kOptionAllowInsecureTLSFallback)),
-        ],
-      ),
+          ),
+        ]),
+      UuiSettingsCard(title: 'Advanced', children: [
+        nonPublicServerTile(() => Tooltip(
+              message: translate('allow-insecure-tls-fallback-tip'),
+              child: UuiToggleField(
+                title: 'Allow insecure TLS fallback',
+                value: mainGetBoolOptionSync(kOptionAllowInsecureTLSFallback),
+                onChanged: isOptionFixed(kOptionAllowInsecureTLSFallback)
+                    ? null
+                    : (value) {
+                        mainSetBoolOption(
+                            kOptionAllowInsecureTLSFallback, value);
+                        setState(() {});
+                      },
+              ),
+            )),
+      ]),
     ]);
   }
 }
@@ -2201,7 +2101,7 @@ class _Display extends StatefulWidget {
 class _DisplayState extends State<_Display> {
   @override
   Widget build(BuildContext context) {
-    return _settingsScroll([
+    return UuiSettingsScroll(children: [
       viewStyle(context),
       scrollStyle(context),
       imageQuality(context),
@@ -2221,7 +2121,7 @@ class _DisplayState extends State<_Display> {
     }
 
     final groupValue = bind.mainGetUserDefaultOption(key: kOptionViewStyle);
-    return _Card(title: 'Default View Style', children: [
+    return UuiSettingsCard(title: 'Default View Style', children: [
       _Radio(context,
           value: kRemoteViewStyleOriginal,
           groupValue: groupValue,
@@ -2251,7 +2151,7 @@ class _DisplayState extends State<_Display> {
       setState(() {});
     }
 
-    return _Card(title: 'Default Scroll Style', children: [
+    return UuiSettingsCard(title: 'Default Scroll Style', children: [
       _Radio(context,
           value: kRemoteScrollStyleAuto,
           groupValue: groupValue,
@@ -2291,7 +2191,7 @@ class _DisplayState extends State<_Display> {
 
     final isOptFixed = isOptionFixed(kOptionImageQuality);
     final groupValue = bind.mainGetUserDefaultOption(key: kOptionImageQuality);
-    return _Card(title: 'Default Image Quality', children: [
+    return UuiSettingsCard(title: 'Default Image Quality', children: [
       _Radio(context,
           value: kRemoteImageQualityBest,
           groupValue: groupValue,
@@ -2331,7 +2231,7 @@ class _DisplayState extends State<_Display> {
       // But it may also be ok to take effect in the next connection.
     }
 
-    return _Card(title: 'Default trackpad speed', children: [
+    return UuiSettingsCard(title: 'Default trackpad speed', children: [
       TrackpadSpeedWidget(
         value: curSpeed,
         onDebouncer: onDebouncer,
@@ -2340,22 +2240,24 @@ class _DisplayState extends State<_Display> {
   }
 
   Widget keyboardMode() {
-    return _Card(title: 'Keyboard mode', children: [
-      ComboBox(
-        keys: [kKeyMapMode, kKeyTranslateMode, kKeyLegacyMode],
-        values: [
-          translate('Map mode'),
-          translate('Translate mode'),
-          translate('Legacy mode'),
-        ],
-        initialKey: bind.mainGetUserDefaultOption(key: kOptionKeyboardMode),
-        enabled: !isOptionFixed(kOptionKeyboardMode),
-        onChanged: (mode) async {
-          await bind.mainSetUserDefaultOption(
-              key: kOptionKeyboardMode, value: mode);
-          if (mounted) setState(() {});
-        },
-      ).marginOnly(left: _kContentHMargin),
+    return UuiSettingsCard(title: 'Keyboard mode', children: [
+      UuiField(
+        child: UuiSelect(
+          keys: [kKeyMapMode, kKeyTranslateMode, kKeyLegacyMode],
+          values: [
+            translate('Map mode'),
+            translate('Translate mode'),
+            translate('Legacy mode'),
+          ],
+          initialKey: bind.mainGetUserDefaultOption(key: kOptionKeyboardMode),
+          enabled: !isOptionFixed(kOptionKeyboardMode),
+          onChanged: (mode) async {
+            await bind.mainSetUserDefaultOption(
+                key: kOptionKeyboardMode, value: mode);
+            if (mounted) setState(() {});
+          },
+        ),
+      ),
     ]);
   }
 
@@ -2391,7 +2293,7 @@ class _DisplayState extends State<_Display> {
     } catch (e) {
       debugPrint("failed to parse supported hwdecodings, err=$e");
     }
-    return _Card(title: 'Default Codec', children: [
+    return UuiSettingsCard(title: 'Default Codec', children: [
       _Radio(context,
           value: 'auto',
           groupValue: groupValue,
@@ -2439,7 +2341,7 @@ class _DisplayState extends State<_Display> {
     if (groupValue.isEmpty) {
       groupValue = bind.mainDefaultPrivacyModeImpl();
     }
-    return _Card(
+    return UuiSettingsCard(
       title: 'Privacy mode',
       children: privacyModeImpls.map((impl) {
         final d = impl as List<dynamic>;
@@ -2463,31 +2365,25 @@ class _DisplayState extends State<_Display> {
       setState(() {});
     }
 
-    return GestureDetector(
-        child: Row(
-          children: [
-            Checkbox(
-                    value: value,
-                    onChanged: isOptFixed ? null : (_) => onChanged(!value))
-                .marginOnly(right: 5),
-            Expanded(
-              child: Text(translate(label)),
-            )
-          ],
-        ).marginOnly(left: _kCheckBoxLeftMargin),
-        onTap: isOptFixed ? null : () => onChanged(!value));
+    return UuiField(
+      title: label,
+      child: UuiToggleTile(
+        value: value,
+        onChanged: isOptFixed ? null : (b) => onChanged(b),
+      ),
+    );
   }
 
   Widget other(BuildContext context) {
     final children =
         otherDefaultSettings().map((e) => otherRow(e.$1, e.$2)).toList();
-    return _Card(title: 'New Session Defaults', children: [
+    return UuiSettingsCard(title: 'New Session Defaults', children: [
       Padding(
-        padding: const EdgeInsets.fromLTRB(_kCheckBoxLeftMargin, 10, 20, 8),
+        padding: const EdgeInsets.only(top: 12, bottom: 4),
         child: Text(
           translate(
               'These defaults apply to new sessions only; change the current session in the Control Center'),
-          style: TextStyle(fontSize: 12, color: Theme.of(context).hintColor),
+          style: TextStyle(fontSize: 12.5, color: UuiTheme.of(context).muted),
         ),
       ),
       ...children,
@@ -2505,8 +2401,8 @@ class _Account extends StatefulWidget {
 class _AccountState extends State<_Account> {
   @override
   Widget build(BuildContext context) {
-    return _settingsScroll([
-      _Card(title: 'Account', children: [accountAction(), useInfo()]),
+    return UuiSettingsScroll(children: [
+      UuiSettingsCard(title: 'Account', children: [useInfo(), accountAction()]),
     ]);
   }
 
@@ -2525,52 +2421,43 @@ class _AccountState extends State<_Account> {
   Widget useInfo() {
     return Obx(() => Offstage(
           offstage: gFFI.userModel.userName.value.isEmpty,
-          child: Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(10),
-            ),
+          child: UuiField(
             child: Builder(builder: (context) {
+              final theme = UuiTheme.of(context);
               final avatarWidget = _buildUserAvatar();
-              return Row(
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  if (avatarWidget != null) avatarWidget,
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          gFFI.userModel.displayNameOrUserName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        SelectionArea(
-                          child: Text(
-                            '@${gFFI.userModel.userName.value}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 13,
-                              color:
-                                  Theme.of(context).textTheme.bodySmall?.color,
-                            ),
-                          ),
-                        ),
-                      ],
+                  if (avatarWidget != null) ...[
+                    avatarWidget,
+                    const SizedBox(height: 10),
+                  ],
+                  Text(
+                    gFFI.userModel.displayNameOrUserName,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: theme.text,
+                    ),
+                  ),
+                  const SizedBox(height: 3),
+                  SelectionArea(
+                    child: Text(
+                      '@${gFFI.userModel.userName.value}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: TextStyle(fontSize: 13, color: theme.muted),
                     ),
                   ),
                 ],
               );
             }),
           ),
-        )).marginOnly(left: 18, top: 16);
+        ));
   }
 
   Widget? _buildUserAvatar() {
@@ -2584,59 +2471,8 @@ class _AccountState extends State<_Account> {
   }
 }
 
-class _Checkbox extends StatefulWidget {
-  final String label;
-  final bool Function() getValue;
-  final Future<void> Function(bool) setValue;
-
-  const _Checkbox(
-      {Key? key,
-      required this.label,
-      required this.getValue,
-      required this.setValue})
-      : super(key: key);
-
-  @override
-  State<_Checkbox> createState() => _CheckboxState();
-}
-
-class _CheckboxState extends State<_Checkbox> {
-  var value = false;
-
-  @override
-  initState() {
-    super.initState();
-    value = widget.getValue();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    onChanged(bool b) async {
-      await widget.setValue(b);
-      setState(() {
-        value = widget.getValue();
-      });
-    }
-
-    return GestureDetector(
-      child: Row(
-        children: [
-          Checkbox(
-            value: value,
-            onChanged: (_) => onChanged(!value),
-          ).marginOnly(right: 5),
-          Expanded(
-            child: Text(translate(widget.label)),
-          )
-        ],
-      ).marginOnly(left: _kCheckBoxLeftMargin),
-      onTap: () => onChanged(!value),
-    );
-  }
-}
-
 class _Printer extends StatefulWidget {
-  const _Printer({super.key});
+  const _Printer();
 
   @override
   State<_Printer> createState() => __PrinterState();
@@ -2645,7 +2481,7 @@ class _Printer extends StatefulWidget {
 class __PrinterState extends State<_Printer> {
   @override
   Widget build(BuildContext context) {
-    return _settingsScroll([
+    return UuiSettingsScroll(children: [
       outgoing(context),
       incoming(context),
     ]);
@@ -2656,18 +2492,18 @@ class __PrinterState extends State<_Printer> {
         bind.mainGetCommonSync(key: 'is-support-printer-driver') == 'true';
 
     Widget tipOsNotSupported() {
-      return Align(
-        alignment: Alignment.topLeft,
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
         child: Text(translate('printer-os-requirement-tip')),
-      ).marginOnly(left: _kCardLeftMargin);
+      );
     }
 
     Widget tipClientNotInstalled() {
-      return Align(
-        alignment: Alignment.topLeft,
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
         child:
             Text(translate('printer-requires-installed-{$appName}-client-tip')),
-      ).marginOnly(left: _kCardLeftMargin);
+      );
     }
 
     Widget tipPrinterNotInstalled() {
@@ -2680,39 +2516,42 @@ class __PrinterState extends State<_Printer> {
           failedMsg.value = evt['msg'] as String;
         }
       }, replace: true);
-      return Column(children: [
-        Obx(
-          () => failedMsg.value.isNotEmpty
-              ? Offstage()
-              : Align(
-                  alignment: Alignment.topLeft,
-                  child: Text(translate('printer-{$appName}-not-installed-tip'))
-                      .marginOnly(bottom: 10.0),
-                ),
-        ),
-        Obx(
-          () => failedMsg.value.isEmpty
-              ? Offstage()
-              : Align(
-                  alignment: Alignment.topLeft,
-                  child: Text(failedMsg.value,
-                          style: DefaultTextStyle.of(context)
-                              .style
-                              .copyWith(color: Colors.red))
-                      .marginOnly(bottom: 10.0)),
-        ),
-        _Button('Install {$appName} Printer', () {
-          failedMsg.value = '';
-          bind.mainSetCommon(key: 'install-printer', value: '');
-        })
-      ]).marginOnly(left: _kCardLeftMargin, bottom: 2.0);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Obx(
+            () => failedMsg.value.isNotEmpty
+                ? Offstage()
+                : Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child:
+                        Text(translate('printer-{$appName}-not-installed-tip')),
+                  ),
+          ),
+          Obx(
+            () => failedMsg.value.isEmpty
+                ? Offstage()
+                : Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: Text(failedMsg.value,
+                        style: DefaultTextStyle.of(context)
+                            .style
+                            .copyWith(color: Colors.red)),
+                  ),
+          ),
+          _Button('Install {$appName} Printer', () {
+            failedMsg.value = '';
+            bind.mainSetCommon(key: 'install-printer', value: '');
+          }),
+        ],
+      );
     }
 
     Widget tipReady() {
-      return Align(
-        alignment: Alignment.topLeft,
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 12),
         child: Text(translate('printer-{$appName}-ready-tip')),
-      ).marginOnly(left: _kCardLeftMargin);
+      );
     }
 
     final installed = bind.mainIsInstalled();
@@ -2731,7 +2570,7 @@ class __PrinterState extends State<_Printer> {
         if (installed && isPrinterInstalled) tipReady()
       ]);
     }
-    return _Card(title: 'Outgoing Print Jobs', children: children);
+    return UuiSettingsCard(title: 'Outgoing Print Jobs', children: children);
   }
 
   Widget incoming(BuildContext context) {
@@ -2742,7 +2581,7 @@ class __PrinterState extends State<_Printer> {
     }
 
     PrinterOptions printerOptions = PrinterOptions.load();
-    return _Card(title: 'Incoming Print Jobs', children: [
+    return UuiSettingsCard(title: 'Incoming Print Jobs', children: [
       _Radio(context,
           value: kValuePrinterIncomingJobDismiss,
           groupValue: printerOptions.action,
@@ -2759,17 +2598,19 @@ class __PrinterState extends State<_Printer> {
           label: 'use-the-selected-printer-tip',
           onChanged: onRadioChanged),
       if (printerOptions.printerNames.isNotEmpty)
-        ComboBox(
-          initialKey: printerOptions.printerName,
-          keys: printerOptions.printerNames,
-          values: printerOptions.printerNames,
-          enabled: printerOptions.action == kValuePrinterIncomingJobSelected,
-          onChanged: (value) async {
-            await bind.mainSetLocalOption(
-                key: kKeyPrinterSelected, value: value);
-            setState(() {});
-          },
-        ).marginOnly(left: 10),
+        UuiField(
+          child: UuiSelect(
+            initialKey: printerOptions.printerName,
+            keys: printerOptions.printerNames,
+            values: printerOptions.printerNames,
+            enabled: printerOptions.action == kValuePrinterIncomingJobSelected,
+            onChanged: (value) async {
+              await bind.mainSetLocalOption(
+                  key: kKeyPrinterSelected, value: value);
+              setState(() {});
+            },
+          ),
+        ),
       _OptionCheckBox(
         context,
         'auto-print-tip',
@@ -2810,73 +2651,74 @@ class _AboutState extends State<_About> {
       final buildDate = data['buildDate'].toString();
       final fingerprint = data['fingerprint'].toString();
       final myId = data['myId'].toString();
-      const linkStyle = TextStyle(decoration: TextDecoration.underline);
-      return _settingsScroll([
-        _Card(title: translate('About RustDesk'), children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SizedBox(
-                height: 8.0,
+      return UuiSettingsScroll(children: [
+        UuiSettingsCard(title: translate('About RustDesk'), children: [
+          UuiField(
+            title: 'Version',
+            child: UuiValueBox(text: version),
+          ),
+          UuiField(
+            title: 'Build Date',
+            child: UuiValueBox(text: buildDate),
+          ),
+          if (!isWeb)
+            UuiField(
+              title: 'Fingerprint',
+              child: UuiValueBox(text: fingerprint, mono: true),
+            ),
+          UuiField(
+            title: 'ID',
+            child: UuiValueBox(text: myId, mono: true),
+          ),
+          UuiField(
+            child: UuiActionTile(
+              label: translate('Privacy Statement'),
+              leading: Icons.privacy_tip_outlined,
+              trailingIcon: Icons.open_in_new_rounded,
+              onTap: () {
+                launchUrlString('https://rustdesk.com/privacy.html');
+              },
+            ),
+          ),
+          UuiField(
+            child: UuiActionTile(
+              label: translate('Website'),
+              leading: Icons.public_outlined,
+              trailingIcon: Icons.open_in_new_rounded,
+              onTap: () {
+                launchUrlString('https://rustdesk.com');
+              },
+            ),
+          ),
+          UuiField(
+            divider: false,
+            child: Container(
+              width: double.infinity,
+              decoration: BoxDecoration(
+                color: const Color(0xFF2c8cff),
+                borderRadius: BorderRadius.circular(12),
               ),
-              SelectionArea(
-                  child: Text('${translate('Version')}: $version')
-                      .marginSymmetric(vertical: 4.0)),
-              SelectionArea(
-                  child: Text('${translate('Build Date')}: $buildDate')
-                      .marginSymmetric(vertical: 4.0)),
-              if (!isWeb)
-                SelectionArea(
-                    child: Text('${translate('Fingerprint')}: $fingerprint')
-                        .marginSymmetric(vertical: 4.0)),
-              SelectionArea(
-                  child: Text('${translate('ID')}: $myId')
-                      .marginSymmetric(vertical: 4.0)),
-              InkWell(
-                  onTap: () {
-                    launchUrlString('https://rustdesk.com/privacy.html');
-                  },
-                  child: Text(
-                    translate('Privacy Statement'),
-                    style: linkStyle,
-                  ).marginSymmetric(vertical: 4.0)),
-              InkWell(
-                  onTap: () {
-                    launchUrlString('https://rustdesk.com');
-                  },
-                  child: Text(
-                    translate('Website'),
-                    style: linkStyle,
-                  ).marginSymmetric(vertical: 4.0)),
-              Container(
-                decoration: const BoxDecoration(color: Color(0xFF2c8cff)),
-                padding:
-                    const EdgeInsets.symmetric(vertical: 24, horizontal: 8),
-                child: SelectionArea(
-                    child: Row(
+              padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+              child: SelectionArea(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Copyright © ${DateTime.now().toString().substring(0, 4)} Purslane Tech Pte. Ltd.\n$license',
-                            style: const TextStyle(color: Colors.white),
-                          ),
-                          Text(
-                            translate('Slogan_tip'),
-                            style: TextStyle(
-                                fontWeight: FontWeight.w800,
-                                color: Colors.white),
-                          )
-                        ],
-                      ),
+                    Text(
+                      'Copyright © ${DateTime.now().toString().substring(0, 4)} Purslane Tech Pte. Ltd.\n$license',
+                      style: const TextStyle(
+                          color: Colors.white, fontSize: 12.5, height: 1.5),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      translate('Slogan_tip'),
+                      style: const TextStyle(
+                          fontWeight: FontWeight.w800, color: Colors.white),
                     ),
                   ],
-                )),
-              ).marginSymmetric(vertical: 4.0)
-            ],
-          ).marginOnly(left: _kContentHMargin)
+                ),
+              ),
+            ),
+          ),
         ]),
       ]);
     });
@@ -2886,212 +2728,6 @@ class _AboutState extends State<_About> {
 //#endregion
 
 //#region components
-
-/// Responsive card grid matching the UU prototype `.set-grid` rule
-/// (`repeat(auto-fill, minmax(330px, 1fr))`, 12px gap).
-///
-/// Cards in the same row share one height so their top and bottom edges line
-/// up. Hidden placeholders (for example Offstage widgets) are skipped so they
-/// never leave holes in the grid.
-class _SettingsGrid extends StatelessWidget {
-  const _SettingsGrid({Key? key, required this.children}) : super(key: key);
-
-  final List<Widget> children;
-
-  static const double _gap = 12;
-  static const double _minCardWidth = 330;
-
-  static bool _isHidden(Widget child) {
-    if (child is Offstage) return child.offstage;
-    if (child is SizedBox) {
-      final width = child.width ?? 1;
-      final height = child.height ?? 1;
-      return width == 0 || height == 0;
-    }
-    return false;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final items = children.where((child) => !_isHidden(child)).toList();
-    if (items.isEmpty) return const SizedBox.shrink();
-    return LayoutBuilder(builder: (context, constraints) {
-      final twoColumns = constraints.maxWidth >= _minCardWidth * 2 + _gap;
-      if (!twoColumns) {
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: _withVerticalGap(items),
-        );
-      }
-      final rows = <Widget>[];
-      for (var i = 0; i < items.length; i += 2) {
-        final right = i + 1 < items.length ? items[i + 1] : null;
-        rows.add(IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Expanded(child: items[i]),
-              const SizedBox(width: _gap),
-              Expanded(child: right ?? const SizedBox.shrink()),
-            ],
-          ),
-        ));
-      }
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: _withVerticalGap(rows),
-      );
-    });
-  }
-
-  List<Widget> _withVerticalGap(List<Widget> items) {
-    final result = <Widget>[];
-    for (var i = 0; i < items.length; i++) {
-      if (i > 0) result.add(const SizedBox(height: _gap));
-      result.add(items[i]);
-    }
-    return result;
-  }
-}
-
-/// Applies the shared inset and max width (UU prototype `.content-inner`) to
-/// a settings tab body.
-Widget _settingsBody(Widget child) {
-  return Align(
-    alignment: Alignment.topLeft,
-    child: ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: 980),
-      child: child,
-    ),
-  );
-}
-
-/// Scrollable body shared by every desktop settings tab.
-Widget _settingsScroll(List<Widget> children) {
-  return SingleChildScrollView(
-    padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-    child: _settingsBody(_SettingsGrid(children: children)),
-  );
-}
-
-/// Collapsible card used by the Network settings tab, matching the UU
-/// prototype accordion (`.acc-head` + `.acc-body`).
-class _UuAccordionCard extends StatefulWidget {
-  final String title;
-  final bool initiallyExpanded;
-  final List<Widget> children;
-  const _UuAccordionCard({
-    Key? key,
-    required this.title,
-    this.initiallyExpanded = false,
-    required this.children,
-  }) : super(key: key);
-
-  @override
-  State<_UuAccordionCard> createState() => _UuAccordionCardState();
-}
-
-class _UuAccordionCardState extends State<_UuAccordionCard> {
-  late bool _expanded = widget.initiallyExpanded;
-
-  @override
-  Widget build(BuildContext context) {
-    final palette = UuPalette.of(context);
-    return Container(
-      decoration: BoxDecoration(
-        color: palette.panelBg,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: palette.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          InkWell(
-            onTap: () => setState(() => _expanded = !_expanded),
-            borderRadius: BorderRadius.circular(10),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(15, 13, 15, 13),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      translate(widget.title),
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: palette.text,
-                      ),
-                    ),
-                  ),
-                  Icon(
-                    _expanded
-                        ? Icons.keyboard_arrow_up_rounded
-                        : Icons.keyboard_arrow_down_rounded,
-                    size: 18,
-                    color: palette.secondary,
-                  ),
-                ],
-              ),
-            ),
-          ),
-          if (_expanded) ...[
-            Divider(
-                height: 1,
-                indent: 15,
-                endIndent: 15,
-                color: palette.border.withOpacity(0.75)),
-            ...widget.children,
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-Widget _Card(
-    {required String title,
-    required List<Widget> children,
-    List<Widget>? title_suffix}) {
-  return Builder(builder: (context) {
-    final palette = UuPalette.of(context);
-    return Container(
-      decoration: BoxDecoration(
-        color: palette.panelBg,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: palette.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (title.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(15, 13, 15, 8),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      translate(title),
-                      textAlign: TextAlign.start,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: palette.text,
-                      ),
-                    ),
-                  ),
-                  ...?title_suffix
-                ],
-              ),
-            ),
-          ...children,
-          const SizedBox(height: 10),
-        ],
-      ),
-    );
-  });
-}
 
 // ignore: non_constant_identifier_names
 Widget _OptionCheckBox(
@@ -3139,72 +2775,23 @@ Widget _OptionCheckBox(
     enabled = false;
   }
 
-  return Material(
-    color: Colors.transparent,
-    child: InkWell(
-      onTap: enabled && !isOptFixed
-          ? () {
-              onChanged(!ref.value);
-            }
-          : null,
-      hoverColor: Colors.transparent,
-      child: Obx(() {
-        final palette = UuPalette.of(context);
-        return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
-          child: Row(
-            children: [
-              if (ref.value && checkedIcon != null)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: checkedIcon,
-                ),
-              Expanded(
-                child: Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        translate(label),
-                        style: TextStyle(
-                          fontSize: 15,
-                          color: disabledTextColor(context, enabled),
-                        ),
-                      ),
-                    ),
-                    if (trailing != null) ...[
-                      const SizedBox(width: 6),
-                      trailing,
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              Text(
-                ref.value ? translate('On') : translate('Off'),
-                style: TextStyle(
-                  fontSize: 14,
-                  color: palette.text.withOpacity(0.72),
-                ),
-              ),
-              const SizedBox(width: 6),
-              Transform.scale(
-                scale: 0.82,
-                child: Switch(
-                  value: ref.value,
-                  onChanged: enabled && !isOptFixed ? onChanged : null,
-                  activeColor: Colors.white,
-                  activeTrackColor: palette.accent,
-                  inactiveThumbColor: Colors.white,
-                  inactiveTrackColor: palette.switchOff,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-              ),
-            ],
-          ),
-        );
-      }),
-    ),
-  );
+  return Obx(() {
+    final canTap = enabled && !isOptFixed;
+    final trailingWidgets = <Widget>[
+      if (ref.value && checkedIcon != null) checkedIcon,
+      if (trailing != null) trailing,
+    ];
+    return UuiField(
+      title: label,
+      trailing: trailingWidgets.isEmpty
+          ? null
+          : Wrap(spacing: 6, children: trailingWidgets),
+      child: UuiToggleTile(
+        value: ref.value,
+        onChanged: canTap ? (v) => onChanged(v) : null,
+      ),
+    );
+  });
 }
 
 // ignore: non_constant_identifier_names
@@ -3214,28 +2801,65 @@ Widget _Radio<T>(BuildContext context,
     required String label,
     required Function(T value)? onChanged,
     bool autoNewLine = true}) {
+  final theme = UuiTheme.of(context);
   final onChange2 = onChanged != null
-      ? (T? value) {
-          if (value != null) {
-            onChanged(value);
+      ? (T? v) {
+          if (v != null) {
+            onChanged(v);
           }
         }
       : null;
-  return GestureDetector(
-    child: Row(
-      children: [
-        Radio<T>(value: value, groupValue: groupValue, onChanged: onChange2),
-        Expanded(
-          child: Text(translate(label),
-                  overflow: autoNewLine ? null : TextOverflow.ellipsis,
+  final selected = value == groupValue;
+  final enabled = onChanged != null;
+  return Padding(
+    padding: const EdgeInsets.only(bottom: 8),
+    child: Material(
+      color: selected ? theme.accentSoft : theme.canvas,
+      borderRadius: BorderRadius.circular(11),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(11),
+        onTap: enabled ? () => onChanged(value) : null,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 44),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(11),
+            border: Border.all(
+              color:
+                  selected ? theme.accent.withOpacity(0.4) : theme.border,
+            ),
+          ),
+          padding: const EdgeInsets.only(left: 4, right: 12),
+          child: Row(
+            children: [
+              Radio<T>(
+                value: value,
+                groupValue: groupValue,
+                onChanged: onChange2,
+                activeColor: theme.accent,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              ),
+              Expanded(
+                child: Text(
+                  translate(label),
+                  overflow: autoNewLine
+                      ? TextOverflow.visible
+                      : TextOverflow.ellipsis,
                   style: TextStyle(
-                      fontSize: _kContentFontSize,
-                      color: disabledTextColor(context, onChange2 != null)))
-              .marginOnly(left: 5),
+                    fontSize: 13.5,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                    color: !enabled
+                        ? theme.muted
+                        : selected
+                            ? theme.accent
+                            : theme.text,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ),
-      ],
-    ).marginOnly(left: _kRadioLeftMargin),
-    onTap: () => onChange2?.call(value),
+      ),
+    ),
   );
 }
 
@@ -3324,7 +2948,7 @@ class _WaylandCardState extends State<WaylandCard> {
         ];
         return Offstage(
           offstage: children.isEmpty,
-          child: _Card(title: 'Wayland', children: children),
+          child: UuiSettingsCard(title: 'Wayland', children: children),
         );
       },
     );
@@ -3414,98 +3038,33 @@ class _WaylandCardState extends State<WaylandCard> {
 // ignore: non_constant_identifier_names
 Widget _Button(String label, Function() onPressed,
     {bool enabled = true, String? tip, ButtonStyle? style}) {
-  var button = ElevatedButton(
-    onPressed: enabled ? onPressed : null,
-    child: Text(
-      translate(label),
-    ).marginSymmetric(horizontal: 15),
-    style: style,
+  Widget button = SizedBox(
+    width: double.infinity,
+    child: ElevatedButton(
+      onPressed: enabled ? onPressed : null,
+      style: ElevatedButton.styleFrom(
+        minimumSize: const Size.fromHeight(42),
+        elevation: 0,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(11)),
+      ).merge(style),
+      child: Text(translate(label)),
+    ),
   );
-  StatefulWidget child;
-  if (tip == null) {
-    child = button;
-  } else {
-    child = Tooltip(message: translate(tip), child: button);
+  if (tip != null) {
+    button = Tooltip(message: translate(tip), child: button);
   }
-  return Row(children: [
-    child,
-  ]).marginOnly(left: _kContentHMargin);
+  return Padding(
+    padding: const EdgeInsets.symmetric(vertical: 10),
+    child: button,
+  );
 }
 
 // ignore: non_constant_identifier_names
 Widget _SubButton(String label, Function() onPressed, [bool enabled = true]) {
-  return Row(
-    children: [
-      ElevatedButton(
-        onPressed: enabled ? onPressed : null,
-        child: Text(
-          translate(label),
-        ).marginSymmetric(horizontal: 15),
-      ),
-    ],
-  ).marginOnly(left: _kContentHSubMargin);
-}
-
-// ignore: non_constant_identifier_names
-Widget _SubLabeledWidget(BuildContext context, String label, Widget child,
-    {bool enabled = true}) {
-  return Row(
-    children: [
-      Text(
-        '${translate(label)}: ',
-        style: TextStyle(color: disabledTextColor(context, enabled)),
-      ),
-      SizedBox(
-        width: 10,
-      ),
-      child,
-    ],
-  ).marginOnly(left: _kContentHSubMargin);
-}
-
-_LabeledTextField(
-    BuildContext context,
-    String label,
-    TextEditingController controller,
-    String errorText,
-    bool enabled,
-    bool secure) {
-  return Table(
-    columnWidths: const {
-      0: FixedColumnWidth(150),
-      1: FlexColumnWidth(),
-    },
-    defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-    children: [
-      TableRow(
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(right: 10),
-            child: Text(
-              '${translate(label)}:',
-              textAlign: TextAlign.right,
-              style: TextStyle(
-                fontSize: 16,
-                color: disabledTextColor(context, enabled),
-              ),
-            ),
-          ),
-          TextField(
-            controller: controller,
-            enabled: enabled,
-            obscureText: secure,
-            autocorrect: false,
-            decoration: InputDecoration(
-              errorText: errorText.isNotEmpty ? errorText : null,
-            ),
-            style: TextStyle(
-              color: disabledTextColor(context, enabled),
-            ),
-          ).workaroundFreezeLinuxMint(),
-        ],
-      ),
-    ],
-  ).marginOnly(bottom: 8);
+  return Padding(
+    padding: const EdgeInsets.only(left: 0, top: 2),
+    child: _Button(label, onPressed, enabled: enabled),
+  );
 }
 
 class _CountDownButton extends StatefulWidget {
@@ -3578,25 +3137,15 @@ class _ShortcutsConfigureRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return InkWell(
-      onTap: () {
-        Navigator.of(context).push(MaterialPageRoute(
-          builder: (_) => const DesktopKeyboardShortcutsPage(),
-        ));
-      },
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(translate('Configure shortcuts...')),
-          ),
-          Icon(Icons.arrow_forward_ios,
-                  size: 16, color: disabledTextColor(context, true))
-              .marginOnly(right: 4),
-        ],
-      ).marginOnly(
-        left: _kCheckBoxLeftMargin,
-        top: 6,
-        bottom: 6,
+    return UuiField(
+      child: UuiActionTile(
+        label: translate('Configure shortcuts...'),
+        leading: Icons.keyboard_outlined,
+        onTap: () {
+          Navigator.of(context).push(MaterialPageRoute(
+            builder: (_) => const DesktopKeyboardShortcutsPage(),
+          ));
+        },
       ),
     );
   }
@@ -3605,176 +3154,5 @@ class _ShortcutsConfigureRow extends StatelessWidget {
 //#endregion
 
 //#region dialogs
-
-void changeSocks5Proxy() async {
-  var socks = await bind.mainGetSocks();
-
-  String proxy = '';
-  String proxyMsg = '';
-  String username = '';
-  String password = '';
-  if (socks.length == 3) {
-    proxy = socks[0];
-    username = socks[1];
-    password = socks[2];
-  }
-  var proxyController = TextEditingController(text: proxy);
-  var userController = TextEditingController(text: username);
-  var pwdController = TextEditingController(text: password);
-  RxBool obscure = true.obs;
-
-  // proxy settings
-  // The following option is a not real key, it is just used for custom client advanced settings.
-  const String optionProxyUrl = "proxy-url";
-  final isOptFixed = isOptionFixed(optionProxyUrl);
-
-  var isInProgress = false;
-  gFFI.dialogManager.show((setState, close, context) {
-    submit() async {
-      setState(() {
-        proxyMsg = '';
-        isInProgress = true;
-      });
-      cancel() {
-        setState(() {
-          isInProgress = false;
-        });
-      }
-
-      proxy = proxyController.text.trim();
-      username = userController.text.trim();
-      password = pwdController.text.trim();
-
-      if (proxy.isNotEmpty) {
-        String domainPort = proxy;
-        if (domainPort.contains('://')) {
-          domainPort = domainPort.split('://')[1];
-        }
-        proxyMsg = translate(await bind.mainTestIfValidServer(
-            server: domainPort, testWithProxy: false));
-        if (proxyMsg.isEmpty) {
-          // ignore
-        } else {
-          cancel();
-          return;
-        }
-      }
-      await bind.mainSetSocks(
-          proxy: proxy, username: username, password: password);
-      close();
-    }
-
-    return CustomAlertDialog(
-      title: Text(translate('Socks5/Http(s) Proxy')),
-      content: ConstrainedBox(
-        constraints: const BoxConstraints(minWidth: 500),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                if (!isMobile)
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(minWidth: 140),
-                    child: Align(
-                        alignment: Alignment.centerRight,
-                        child: Row(
-                          children: [
-                            Text(
-                              translate('Server'),
-                            ).marginOnly(right: 4),
-                            Tooltip(
-                              waitDuration: Duration(milliseconds: 0),
-                              message: translate("default_proxy_tip"),
-                              child: Icon(
-                                Icons.help_outline_outlined,
-                                size: 16,
-                                color: Theme.of(context)
-                                    .textTheme
-                                    .titleLarge
-                                    ?.color
-                                    ?.withOpacity(0.5),
-                              ),
-                            ),
-                          ],
-                        )).marginOnly(right: 10),
-                  ),
-                Expanded(
-                  child: TextField(
-                    decoration: InputDecoration(
-                      errorText: proxyMsg.isNotEmpty ? proxyMsg : null,
-                      labelText: isMobile ? translate('Server') : null,
-                      helperText:
-                          isMobile ? translate("default_proxy_tip") : null,
-                      helperMaxLines: isMobile ? 3 : null,
-                    ),
-                    controller: proxyController,
-                    autofocus: true,
-                    enabled: !isOptFixed,
-                  ).workaroundFreezeLinuxMint(),
-                ),
-              ],
-            ).marginOnly(bottom: 8),
-            Row(
-              children: [
-                if (!isMobile)
-                  ConstrainedBox(
-                      constraints: const BoxConstraints(minWidth: 140),
-                      child: Text(
-                        '${translate("Username")}:',
-                        textAlign: TextAlign.right,
-                      ).marginOnly(right: 10)),
-                Expanded(
-                  child: TextField(
-                    controller: userController,
-                    decoration: InputDecoration(
-                      labelText: isMobile ? translate('Username') : null,
-                    ),
-                    enabled: !isOptFixed,
-                  ).workaroundFreezeLinuxMint(),
-                ),
-              ],
-            ).marginOnly(bottom: 8),
-            Row(
-              children: [
-                if (!isMobile)
-                  ConstrainedBox(
-                      constraints: const BoxConstraints(minWidth: 140),
-                      child: Text(
-                        '${translate("Password")}:',
-                        textAlign: TextAlign.right,
-                      ).marginOnly(right: 10)),
-                Expanded(
-                  child: Obx(() => TextField(
-                        obscureText: obscure.value,
-                        decoration: InputDecoration(
-                            labelText: isMobile ? translate('Password') : null,
-                            suffixIcon: IconButton(
-                                onPressed: () => obscure.value = !obscure.value,
-                                icon: Icon(obscure.value
-                                    ? Icons.visibility_off
-                                    : Icons.visibility))),
-                        controller: pwdController,
-                        enabled: !isOptFixed,
-                        maxLength: bind.mainMaxEncryptLen(),
-                      ).workaroundFreezeLinuxMint()),
-                ),
-              ],
-            ),
-            // NOT use Offstage to wrap LinearProgressIndicator
-            if (isInProgress)
-              const LinearProgressIndicator().marginOnly(top: 8),
-          ],
-        ),
-      ),
-      actions: [
-        dialogButton('Cancel', onPressed: close, isOutline: true),
-        if (!isOptFixed) dialogButton('OK', onPressed: submit),
-      ],
-      onSubmit: submit,
-      onCancel: close,
-    );
-  });
-}
 
 //#endregion

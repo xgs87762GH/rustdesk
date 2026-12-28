@@ -9,7 +9,7 @@ import 'package:zxing2/qrcode.dart';
 
 import '../../common.dart';
 import '../../models/platform_model.dart';
-import '../widgets/dialog.dart';
+import 'package:flutter_hbb/common/widgets/dialogs.dart';
 
 class ScanPage extends StatefulWidget {
   @override

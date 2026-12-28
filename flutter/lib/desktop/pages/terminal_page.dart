@@ -6,7 +6,7 @@ import 'package:flutter_hbb/desktop/widgets/tabbar_widget.dart';
 import 'package:flutter_hbb/models/model.dart';
 import 'package:flutter_hbb/models/terminal_model.dart';
 import 'package:flutter_hbb/models/terminal_mouse_handler.dart';
-import 'terminal_connection_manager.dart';
+import '../../common/terminal_connection_manager.dart';
 
 class TerminalPage extends StatefulWidget {
   TerminalPage({

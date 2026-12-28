@@ -17,7 +17,7 @@ import 'package:flutter_hbb/web/dummy.dart'
     if (dart.library.html) 'package:flutter_hbb/web/terminal_font.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:xterm/xterm.dart';
-import '../../desktop/pages/terminal_connection_manager.dart';
+import '../../common/terminal_connection_manager.dart';
 import '../../consts.dart';
 
 const _terminalBackgroundOpacity = 1.0;
