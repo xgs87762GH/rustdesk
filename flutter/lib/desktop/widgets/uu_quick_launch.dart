@@ -132,12 +132,14 @@ class _UuQuickLaunchCardState extends State<UuQuickLaunchCard> {
                 context,
                 icon: Icons.add,
                 label: translate('Add'),
+                square: true,
                 onTap: _addApp,
               ),
               ..._apps.map((app) => _tile(
                     context,
                     icon: Icons.apps_rounded,
                     label: app,
+                    square: true,
                     onTap: () => widget.onLaunch?.call(app),
                     onRemove: () {
                       setState(() => _apps.remove(app));
@@ -145,6 +147,15 @@ class _UuQuickLaunchCardState extends State<UuQuickLaunchCard> {
                     },
                   )),
             ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            translate(
+                'Using this feature requires connecting to the controlled device to get apps. RustDesk only uploads and syncs information about added apps.'),
+            style: TextStyle(
+              fontSize: 11,
+              color: textColor?.withOpacity(0.5),
+            ),
           ),
         ],
       ),
@@ -155,6 +166,7 @@ class _UuQuickLaunchCardState extends State<UuQuickLaunchCard> {
     BuildContext context, {
     required IconData icon,
     required String label,
+    bool square = false,
     VoidCallback? onTap,
     VoidCallback? onRemove,
   }) {
@@ -164,30 +176,76 @@ class _UuQuickLaunchCardState extends State<UuQuickLaunchCard> {
       borderRadius: BorderRadius.circular(12),
       onTap: onTap,
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        width: square ? 128 : null,
+        height: square ? 88 : null,
+        padding: square
+            ? const EdgeInsets.symmetric(horizontal: 10, vertical: 10)
+            : const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(12),
           border: Border.all(color: theme.dividerColor.withOpacity(0.4)),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(icon, size: 18, color: textColor?.withOpacity(0.7)),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: TextStyle(fontSize: 13, color: textColor?.withOpacity(0.85)),
-            ),
-            if (onRemove != null) ...[
-              const SizedBox(width: 6),
-              InkWell(
-                onTap: onRemove,
-                child: Icon(Icons.close,
-                    size: 14, color: textColor?.withOpacity(0.5)),
+        child: square
+            ? Stack(
+                alignment: Alignment.center,
+                children: [
+                  Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 30,
+                        height: 30,
+                        decoration: BoxDecoration(
+                          color: theme.dividerColor.withOpacity(0.25),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        alignment: Alignment.center,
+                        child: Icon(icon,
+                            size: 17, color: textColor?.withOpacity(0.7)),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 13,
+                            color: textColor?.withOpacity(0.85)),
+                      ),
+                    ],
+                  ),
+                  if (onRemove != null)
+                    Positioned(
+                      top: 0,
+                      right: 0,
+                      child: InkWell(
+                        onTap: onRemove,
+                        child: Icon(Icons.close,
+                            size: 14, color: textColor?.withOpacity(0.5)),
+                      ),
+                    ),
+                ],
+              )
+            : Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(icon, size: 18, color: textColor?.withOpacity(0.7)),
+                  const SizedBox(width: 6),
+                  Text(
+                    label,
+                    style: TextStyle(
+                        fontSize: 13, color: textColor?.withOpacity(0.85)),
+                  ),
+                  if (onRemove != null) ...[
+                    const SizedBox(width: 6),
+                    InkWell(
+                      onTap: onRemove,
+                      child: Icon(Icons.close,
+                          size: 14, color: textColor?.withOpacity(0.5)),
+                    ),
+                  ],
+                ],
               ),
-            ],
-          ],
-        ),
       ),
     );
   }

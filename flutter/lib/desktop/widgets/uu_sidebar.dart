@@ -224,7 +224,7 @@ class _UuSidebarState extends State<UuSidebar> {
     return ChangeNotifierProvider.value(
       value: gFFI.serverModel,
       child: Container(
-        width: 260,
+        width: 196,
         color: palette.sidebarBg,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -309,7 +309,7 @@ class _UuSidebarState extends State<UuSidebar> {
 
   Widget _buildBrand(UuPalette palette) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 20, 16, 14),
+      padding: const EdgeInsets.fromLTRB(14, 18, 12, 12),
       child: Row(
         children: [
           Container(
@@ -369,7 +369,7 @@ class _UuSidebarState extends State<UuSidebar> {
       onTap: onTap,
       hoverColor: palette.hover,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 10, 16, 6),
+        padding: const EdgeInsets.fromLTRB(14, 10, 12, 6),
         child: Row(
           children: [
             Expanded(
