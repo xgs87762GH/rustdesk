@@ -880,21 +880,21 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Scan device QR code", ""),
         ("Service", ""),
         ("Controlled endpoint status, local info and permissions", ""),
-        ("Add quick launch app", "")
-        ("Using this feature requires connecting to the controlled device to get apps. RustDesk only uploads and syncs information about added apps.", "")
-        ("App name", "")
-        ("Connect and fetch", "")
-        ("Browser", "")
-        ("Connecting and opening", "")
-        ("No devices", "")
-        ("Add device", "")
-        ("Connecting to device and opening", "")
-        ("Search device name or ID", "")
-        ("Online devices", "")
-        ("Offline devices", "")
-        ("No matching online devices", "")
-        ("No matching offline devices", "")
-        ("Local service", "")
-        ("Appearance, security, network and about", "")
+        ("Add quick launch app", ""),
+        ("Using this feature requires connecting to the controlled device to get apps. RustDesk only uploads and syncs information about added apps.", ""),
+        ("App name", ""),
+        ("Connect and fetch", ""),
+        ("Browser", ""),
+        ("Connecting and opening", ""),
+        ("No devices", ""),
+        ("Add device", ""),
+        ("Connecting to device and opening", ""),
+        ("Search device name or ID", ""),
+        ("Online devices", ""),
+        ("Offline devices", ""),
+        ("No matching online devices", ""),
+        ("No matching offline devices", ""),
+        ("Local service", ""),
+        ("Appearance, security, network and about", ""),
     ].iter().cloned().collect();
 }
