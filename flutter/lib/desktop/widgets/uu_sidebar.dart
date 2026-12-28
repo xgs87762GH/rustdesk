@@ -175,7 +175,12 @@ class _UuSidebarState extends State<UuSidebar> {
     if (widget.onSettingsTap != null) {
       widget.onSettingsTap!();
     } else {
-      DesktopSettingPage.switch2page(SettingsTabKey.general);
+      // The first tab is "Account" (UU prototype), so opening settings from
+      // the sidebar defaults to the Account tab.
+      final firstTab = DesktopSettingPage.tabKeys.isEmpty
+          ? SettingsTabKey.general
+          : DesktopSettingPage.tabKeys.first;
+      DesktopSettingPage.switch2page(firstTab);
     }
   }
 

@@ -18,10 +18,15 @@ class DesktopTabPage extends StatefulWidget {
   @override
   State<DesktopTabPage> createState() => _DesktopTabPageState();
 
-  static void onAddSetting(
-      {SettingsTabKey initialPage = SettingsTabKey.general}) {
+  static void onAddSetting({SettingsTabKey? initialPage}) {
     try {
-      DesktopTabController tabController = Get.find<DesktopTabController>();
+      // Opening settings without an explicit tab lands on the first tab,
+      // which is "Account" per the UU prototype.
+      final page = initialPage ??
+          (DesktopSettingPage.tabKeys.isEmpty
+              ? SettingsTabKey.general
+              : DesktopSettingPage.tabKeys.first);
+      final tabController = Get.find<DesktopTabController>();
       tabController.add(TabInfo(
           key: kTabLabelSettingPage,
           label: kTabLabelSettingPage,
@@ -29,7 +34,7 @@ class DesktopTabPage extends StatefulWidget {
           unselectedIcon: Icons.build_outlined,
           page: DesktopSettingPage(
             key: const ValueKey(kTabLabelSettingPage),
-            initialTabkey: initialPage,
+            initialTabkey: page,
           )));
     } catch (e) {
       debugPrintStack(label: '$e');

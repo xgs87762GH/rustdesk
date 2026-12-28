@@ -32,13 +32,11 @@ import '../../common/widgets/login.dart';
 
 const double _kTabWidth = 200;
 const double _kTabHeight = 42;
-const double _kCardFixedWidth = 540;
 const double _kCardLeftMargin = 15;
 const double _kContentHMargin = 15;
 const double _kContentHSubMargin = _kContentHMargin + 33;
 const double _kCheckBoxLeftMargin = 10;
 const double _kRadioLeftMargin = 10;
-const double _kListViewBottomMargin = 15;
 const double _kTitleFontSize = 20;
 const double _kContentFontSize = 15;
 const Color _accentColor = MyTheme.accent;
@@ -365,7 +363,12 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
                     ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
-                      child: _buildHorizontalTabs(palette),
+                      child: _settingsBody(
+                        SizedBox(
+                          width: double.infinity,
+                          child: _buildHorizontalTabs(palette),
+                        ),
+                      ),
                     ),
                     Expanded(
                       child: PageView(
@@ -392,53 +395,55 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
       ),
       child: Obx(() {
         return Row(
-          children: tabs.map((tab) {
-            final selected = tab.key == selectedTab.value;
-            return Padding(
-              padding: const EdgeInsets.only(right: 24),
-              child: InkWell(
-                onTap: () {
-                  final index = DesktopSettingPage.tabKeys.indexOf(tab.key);
-                  if (index == -1) return;
-                  if (selectedTab.value != tab.key) {
-                    controller.jumpToPage(index);
-                  }
-                  selectedTab.value = tab.key;
-                },
-                hoverColor: Colors.transparent,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 10),
-                      child: Text(
-                        translate(tab.label),
-                        style: TextStyle(
-                          fontSize: 13,
-                          fontWeight:
-                              selected ? FontWeight.w600 : FontWeight.w400,
-                          color: selected
-                              ? palette.accent
-                              : palette.text.withOpacity(0.72),
-                        ),
-                      ),
-                    ),
-                    AnimatedContainer(
-                      duration: const Duration(milliseconds: 160),
-                      height: 2,
-                      width: selected ? 24 : 0,
-                      decoration: BoxDecoration(
-                        color: palette.accent,
-                        borderRadius: BorderRadius.circular(2),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          }).toList(),
+          children: [
+            for (final tab in tabs)
+              _buildTabItem(palette, tab, tab.key == selectedTab.value),
+          ],
         );
       }),
+    );
+  }
+
+  Widget _buildTabItem(UuPalette palette, _TabInfo tab, bool selected) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 24),
+      child: InkWell(
+        onTap: () {
+          final index = DesktopSettingPage.tabKeys.indexOf(tab.key);
+          if (index == -1) return;
+          if (selectedTab.value != tab.key) {
+            controller.jumpToPage(index);
+          }
+          selectedTab.value = tab.key;
+        },
+        hoverColor: Colors.transparent,
+        child: IntrinsicWidth(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: Text(
+                  translate(tab.label),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                    color: selected
+                        ? palette.accent
+                        : palette.text.withOpacity(0.72),
+                  ),
+                ),
+              ),
+              Container(
+                height: 2,
+                color: selected ? palette.accent : Colors.transparent,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -548,14 +553,16 @@ class _GeneralState extends State<_General> {
 
   @override
   Widget build(BuildContext context) {
-    return _uuSettingsScroll([
+    return _settingsScroll([
       if (!isWeb) service(),
       theme(),
       _Card(title: 'Language', children: [language()]),
       if (!isWeb) hwcodec(),
       if (!isWeb) audio(context),
       if (!isWeb) record(context),
-      if (!isWeb) WaylandCard(),
+      // WaylandCard renders nothing outside Linux; skip it so the grid never
+      // leaves an empty slot.
+      if (isLinux) WaylandCard(),
       other(),
       if (!bind.isIncomingOnly()) keyboardSettings(),
     ]);
@@ -605,7 +612,7 @@ class _GeneralState extends State<_General> {
           _ShortcutsConfigureRow(),
         ],
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 10),
+          padding: const EdgeInsets.fromLTRB(15, 12, 15, 10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
@@ -1007,7 +1014,7 @@ class _GeneralState extends State<_General> {
           setDevice(key);
           setState(() {});
         },
-      ).marginOnly(left: _kContentHMargin);
+      ).marginSymmetric(horizontal: _kContentHMargin);
       return _Card(title: 'Audio Input Device', children: [child]);
     }
 
@@ -1139,7 +1146,7 @@ class _GeneralState extends State<_General> {
           if (!isWeb) bind.mainChangeLanguage(lang: key);
         },
         enabled: !isOptFixed,
-      ).marginOnly(left: _kContentHMargin);
+      ).marginSymmetric(horizontal: _kContentHMargin);
     });
   }
 
@@ -1247,16 +1254,19 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
   Widget build(BuildContext context) {
     super.build(context);
     return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-      child: preventMouseKeyBuilder(
-        block: locked,
-        child: _uuCardGrid([
-          permissions(context),
-          password(context),
-          _Card(title: '2FA', children: [tfa()]),
-          if (!isChangeIdDisabled()) _Card(title: 'ID', children: [changeId()]),
-          more(context),
-        ]),
+      padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+      child: _settingsBody(
+        preventMouseKeyBuilder(
+          block: locked,
+          child: _SettingsGrid(children: [
+            permissions(context),
+            password(context),
+            _Card(title: '2FA', children: [tfa()]),
+            if (!isChangeIdDisabled())
+              _Card(title: 'ID', children: [changeId()]),
+            more(context),
+          ]),
+        ),
       ),
     );
   }
@@ -1457,7 +1467,7 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
             onChanged: (mode) async {
               await bind.mainSetOption(key: kOptionAccessMode, value: mode);
               setState(() {});
-            }).marginOnly(left: _kContentHMargin),
+            }).marginSymmetric(horizontal: _kContentHMargin),
         Column(
           children: [
             _OptionCheckBox(
@@ -2056,7 +2066,7 @@ class _NetworkState extends State<_Network> with AutomaticKeepAliveClientMixin {
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(10),
         ),
-        contentPadding: EdgeInsets.symmetric(horizontal: 16),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 15),
         minLeadingWidth: 0,
         horizontalTitleGap: 10,
       );
@@ -2114,7 +2124,7 @@ class _NetworkState extends State<_Network> with AutomaticKeepAliveClientMixin {
           )
         : Offstage();
 
-    return _uuSettingsScroll([
+    return _settingsScroll([
       _UuAccordionCard(
         title: 'Punching and Connection',
         initiallyExpanded: true,
@@ -2191,7 +2201,7 @@ class _Display extends StatefulWidget {
 class _DisplayState extends State<_Display> {
   @override
   Widget build(BuildContext context) {
-    return _uuSettingsScroll([
+    return _settingsScroll([
       viewStyle(context),
       scrollStyle(context),
       imageQuality(context),
@@ -2495,7 +2505,7 @@ class _Account extends StatefulWidget {
 class _AccountState extends State<_Account> {
   @override
   Widget build(BuildContext context) {
-    return _uuSettingsScroll([
+    return _settingsScroll([
       _Card(title: 'Account', children: [accountAction(), useInfo()]),
     ]);
   }
@@ -2635,7 +2645,7 @@ class _Printer extends StatefulWidget {
 class __PrinterState extends State<_Printer> {
   @override
   Widget build(BuildContext context) {
-    return _uuSettingsScroll([
+    return _settingsScroll([
       outgoing(context),
       incoming(context),
     ]);
@@ -2801,7 +2811,7 @@ class _AboutState extends State<_About> {
       final fingerprint = data['fingerprint'].toString();
       final myId = data['myId'].toString();
       const linkStyle = TextStyle(decoration: TextDecoration.underline);
-      return _uuSettingsScroll([
+      return _settingsScroll([
         _Card(title: translate('About RustDesk'), children: [
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -2877,30 +2887,90 @@ class _AboutState extends State<_About> {
 
 //#region components
 
-// ignore: non_constant_identifier_names
-/// UU prototype responsive card grid: `.set-grid` is
-/// `repeat(auto-fill, minmax(330px, 1fr))` with 12px gap.
-Widget _uuCardGrid(List<Widget> children) {
-  const double gap = 12;
-  final visible =
-      children.where((c) => !(c is Offstage && c.offstage)).toList();
-  return LayoutBuilder(builder: (context, constraints) {
-    final double maxW = constraints.maxWidth;
-    final int cols = maxW >= 700 ? 2 : 1;
-    final double cardW = (maxW - gap * (cols - 1)) / cols;
-    return Wrap(
-      spacing: gap,
-      runSpacing: gap,
-      crossAxisAlignment: WrapCrossAlignment.start,
-      children: visible.map((c) => SizedBox(width: cardW, child: c)).toList(),
-    );
-  });
+/// Responsive card grid matching the UU prototype `.set-grid` rule
+/// (`repeat(auto-fill, minmax(330px, 1fr))`, 12px gap).
+///
+/// Cards in the same row share one height so their top and bottom edges line
+/// up. Hidden placeholders (for example Offstage widgets) are skipped so they
+/// never leave holes in the grid.
+class _SettingsGrid extends StatelessWidget {
+  const _SettingsGrid({Key? key, required this.children}) : super(key: key);
+
+  final List<Widget> children;
+
+  static const double _gap = 12;
+  static const double _minCardWidth = 330;
+
+  static bool _isHidden(Widget child) {
+    if (child is Offstage) return child.offstage;
+    if (child is SizedBox) {
+      final width = child.width ?? 1;
+      final height = child.height ?? 1;
+      return width == 0 || height == 0;
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final items = children.where((child) => !_isHidden(child)).toList();
+    if (items.isEmpty) return const SizedBox.shrink();
+    return LayoutBuilder(builder: (context, constraints) {
+      final twoColumns = constraints.maxWidth >= _minCardWidth * 2 + _gap;
+      if (!twoColumns) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: _withVerticalGap(items),
+        );
+      }
+      final rows = <Widget>[];
+      for (var i = 0; i < items.length; i += 2) {
+        final right = i + 1 < items.length ? items[i + 1] : null;
+        rows.add(IntrinsicHeight(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Expanded(child: items[i]),
+              const SizedBox(width: _gap),
+              Expanded(child: right ?? const SizedBox.shrink()),
+            ],
+          ),
+        ));
+      }
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: _withVerticalGap(rows),
+      );
+    });
+  }
+
+  List<Widget> _withVerticalGap(List<Widget> items) {
+    final result = <Widget>[];
+    for (var i = 0; i < items.length; i++) {
+      if (i > 0) result.add(const SizedBox(height: _gap));
+      result.add(items[i]);
+    }
+    return result;
+  }
 }
 
-Widget _uuSettingsScroll(List<Widget> children) {
+/// Applies the shared inset and max width (UU prototype `.content-inner`) to
+/// a settings tab body.
+Widget _settingsBody(Widget child) {
+  return Align(
+    alignment: Alignment.topLeft,
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 980),
+      child: child,
+    ),
+  );
+}
+
+/// Scrollable body shared by every desktop settings tab.
+Widget _settingsScroll(List<Widget> children) {
   return SingleChildScrollView(
-    padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-    child: _uuCardGrid(children),
+    padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+    child: _settingsBody(_SettingsGrid(children: children)),
   );
 }
 
@@ -2985,18 +3055,6 @@ Widget _Card(
     List<Widget>? title_suffix}) {
   return Builder(builder: (context) {
     final palette = UuPalette.of(context);
-    final content = <Widget>[];
-    for (var i = 0; i < children.length; i++) {
-      content.add(children[i]);
-      if (i != children.length - 1) {
-        content.add(Divider(
-          height: 1,
-          indent: 15,
-          endIndent: 15,
-          color: palette.border.withOpacity(0.75),
-        ));
-      }
-    }
     return Container(
       decoration: BoxDecoration(
         color: palette.panelBg,
@@ -3009,7 +3067,7 @@ Widget _Card(
         children: [
           if (title.isNotEmpty)
             Padding(
-              padding: const EdgeInsets.fromLTRB(15, 13, 15, 10),
+              padding: const EdgeInsets.fromLTRB(15, 13, 15, 8),
               child: Row(
                 children: [
                   Expanded(
@@ -3027,8 +3085,8 @@ Widget _Card(
                 ],
               ),
             ),
-          ...content,
-          const SizedBox(height: 4),
+          ...children,
+          const SizedBox(height: 10),
         ],
       ),
     );
@@ -3093,7 +3151,7 @@ Widget _OptionCheckBox(
       child: Obx(() {
         final palette = UuPalette.of(context);
         return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+          padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 8),
           child: Row(
             children: [
               if (ref.value && checkedIcon != null)
