@@ -1013,5 +1013,7 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("No matching offline devices", "无匹配离线设备"),
         ("Local service", "本机服务"),
         ("Appearance, security, network and about", "外观、安全、网络与关于"),
+        ("Punching and Connection", "打洞与连接"),
+        ("Advanced", "高级"),
     ].iter().cloned().collect();
 }

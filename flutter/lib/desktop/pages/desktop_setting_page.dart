@@ -66,6 +66,8 @@ enum SettingsTabKey {
 class DesktopSettingPage extends StatefulWidget {
   final SettingsTabKey initialTabkey;
   static final List<SettingsTabKey> tabKeys = [
+    // UU prototype: "账户" pinned first, then 常规/安全/网络/显示/打印机/关于.
+    if (!bind.isDisableAccount()) SettingsTabKey.account,
     if (bind.mainGetBuildinOption(key: kOptionHideGeneralSetting) != 'Y')
       SettingsTabKey.general,
     if (!isWeb &&
@@ -77,7 +79,6 @@ class DesktopSettingPage extends StatefulWidget {
         bind.mainGetBuildinOption(key: kOptionHideNetworkSetting) != 'Y')
       SettingsTabKey.network,
     if (!bind.isIncomingOnly()) SettingsTabKey.display,
-    if (!bind.isDisableAccount()) SettingsTabKey.account,
     if (isWindows &&
         !bind.isDisableSettings() &&
         bind.mainGetBuildinOption(key: kOptionHideRemotePrinterSetting) != 'Y')
@@ -333,18 +334,37 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(36, 26, 36, 0),
-                      child: Text(
-                        translate('Settings'),
-                        style: TextStyle(
-                          fontSize: 28,
-                          fontWeight: FontWeight.w700,
-                          color: palette.text,
-                        ),
+                      padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              translate('Settings'),
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.w700,
+                                color: palette.text,
+                              ),
+                            ),
+                          ),
+                          PopupMenuButton<String>(
+                            tooltip: '',
+                            icon: Icon(Icons.more_vert,
+                                size: 20, color: palette.secondary),
+                            padding: EdgeInsets.zero,
+                            itemBuilder: (_) => [
+                              PopupMenuItem(
+                                  value: 'about',
+                                  child: Text(translate('About'))),
+                            ],
+                            onSelected: (_) => DesktopSettingPage.switch2page(
+                                SettingsTabKey.about),
+                          ),
+                        ],
                       ),
                     ),
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(36, 10, 36, 0),
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
                       child: _buildHorizontalTabs(palette),
                     ),
                     Expanded(
@@ -375,7 +395,7 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
           children: tabs.map((tab) {
             final selected = tab.key == selectedTab.value;
             return Padding(
-              padding: const EdgeInsets.only(right: 30),
+              padding: const EdgeInsets.only(right: 24),
               child: InkWell(
                 onTap: () {
                   final index = DesktopSettingPage.tabKeys.indexOf(tab.key);
@@ -390,11 +410,11 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      padding: const EdgeInsets.symmetric(vertical: 10),
                       child: Text(
                         translate(tab.label),
                         style: TextStyle(
-                          fontSize: 15,
+                          fontSize: 13,
                           fontWeight:
                               selected ? FontWeight.w600 : FontWeight.w400,
                           color: selected
@@ -405,7 +425,7 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
                     ),
                     AnimatedContainer(
                       duration: const Duration(milliseconds: 160),
-                      height: 3,
+                      height: 2,
                       width: selected ? 24 : 0,
                       decoration: BoxDecoration(
                         color: palette.accent,
@@ -528,21 +548,17 @@ class _GeneralState extends State<_General> {
 
   @override
   Widget build(BuildContext context) {
-    final scrollController = ScrollController();
-    return ListView(
-      controller: scrollController,
-      children: [
-        if (!isWeb) service(),
-        theme(),
-        _Card(title: 'Language', children: [language()]),
-        if (!isWeb) hwcodec(),
-        if (!isWeb) audio(context),
-        if (!isWeb) record(context),
-        if (!isWeb) WaylandCard(),
-        other(),
-        if (!bind.isIncomingOnly()) keyboardSettings(),
-      ],
-    ).marginOnly(bottom: _kListViewBottomMargin);
+    return _uuSettingsScroll([
+      if (!isWeb) service(),
+      theme(),
+      _Card(title: 'Language', children: [language()]),
+      if (!isWeb) hwcodec(),
+      if (!isWeb) audio(context),
+      if (!isWeb) record(context),
+      if (!isWeb) WaylandCard(),
+      other(),
+      if (!bind.isIncomingOnly()) keyboardSettings(),
+    ]);
   }
 
   /// Keyboard settings card, modelled after UU Remote: local function
@@ -1231,22 +1247,18 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
   Widget build(BuildContext context) {
     super.build(context);
     return SingleChildScrollView(
-        controller: scrollController,
-        child: Column(
-          children: [
-            preventMouseKeyBuilder(
-              block: locked,
-              child: Column(children: [
-                permissions(context),
-                password(context),
-                _Card(title: '2FA', children: [tfa()]),
-                if (!isChangeIdDisabled())
-                  _Card(title: 'ID', children: [changeId()]),
-                more(context),
-              ]),
-            ),
-          ],
-        )).marginOnly(bottom: _kListViewBottomMargin);
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+      child: preventMouseKeyBuilder(
+        block: locked,
+        child: _uuCardGrid([
+          permissions(context),
+          password(context),
+          _Card(title: '2FA', children: [tfa()]),
+          if (!isChangeIdDisabled()) _Card(title: 'ID', children: [changeId()]),
+          more(context),
+        ]),
+      ),
+    );
   }
 
   Widget tfa() {
@@ -1980,9 +1992,7 @@ class _NetworkState extends State<_Network> with AutomaticKeepAliveClientMixin {
   Widget build(BuildContext context) {
     super.build(context);
     // Network settings are always editable; no install-time unlock gate.
-    return ListView(controller: scrollController, children: [
-      network(context),
-    ]).marginOnly(bottom: _kListViewBottomMargin);
+    return network(context);
   }
 
   Widget network(BuildContext context) {
@@ -2072,83 +2082,85 @@ class _NetworkState extends State<_Network> with AutomaticKeepAliveClientMixin {
 
     final outgoingOnly = bind.isOutgoingOnly();
 
-    final divider = const Divider(height: 1, indent: 16, endIndent: 16);
-    return _Card(
-      title: 'Network',
-      children: [
-        Container(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (!hideServer)
-                listTile(
-                  icon: Icons.dns_outlined,
-                  title: 'ID/Relay Server',
-                  onTap: () => showServerSettings(gFFI.dialogManager, setState),
-                ),
-              if (!hideProxy && !hideServer) divider,
-              if (!hideProxy)
-                listTile(
-                  icon: Icons.network_ping_outlined,
-                  title: 'Socks5/Http(s) Proxy',
-                  onTap: changeSocks5Proxy,
-                ),
-              if (!hideWebSocket && (!hideServer || !hideProxy)) divider,
-              if (!hideWebSocket)
-                switchWidget(
-                    Icons.web_asset_outlined,
-                    'Use WebSocket',
-                    '${translate('websocket_tip')}\n\n${translate('server-oss-not-support-tip')}',
-                    kOptionAllowWebSocket),
-              if (!isWeb)
-                futureBuilder(
-                  future: bind.mainIsUsingPublicServer(),
-                  hasData: (isUsingPublicServer) {
-                    if (isUsingPublicServer) {
-                      return Offstage();
-                    } else {
-                      return Column(
-                        children: [
-                          if (!hideServer || !hideProxy || !hideWebSocket)
-                            divider,
-                          switchWidget(
-                              Icons.no_encryption_outlined,
-                              'Allow insecure TLS fallback',
-                              'allow-insecure-tls-fallback-tip',
-                              kOptionAllowInsecureTLSFallback),
-                          if (!outgoingOnly) divider,
-                          if (!outgoingOnly)
-                            listTile(
-                              icon: Icons.lan_outlined,
-                              title: 'Disable UDP',
-                              showTooltip: true,
-                              tooltipMessage:
-                                  '${translate('disable-udp-tip')}\n\n${translate('server-oss-not-support-tip')}',
-                              trailing: Switch(
-                                value: bind.mainGetOptionSync(
-                                        key: kOptionDisableUdp) ==
-                                    'Y',
-                                onChanged:
-                                    isOptionFixed(kOptionDisableUdp)
-                                        ? null
-                                        : (value) async {
-                                            await bind.mainSetOption(
-                                                key: kOptionDisableUdp,
-                                                value: value ? 'Y' : 'N');
-                                            setState(() {});
-                                          },
-                              ),
-                            ),
-                        ],
-                      );
-                    }
-                  },
-                ),
-            ],
-          ),
+    // UU prototype network cards: collapsible accordion grouped as
+    // 打洞与连接 / 服务器 / 代理 / 高级, with all original settings retained.
+    Widget nonPublicServerTile(Widget Function() builder) {
+      if (isWeb) return Offstage();
+      return futureBuilder(
+        future: bind.mainIsUsingPublicServer(),
+        hasData: (isUsingPublicServer) =>
+            isUsingPublicServer ? Offstage() : builder(),
+      );
+    }
+
+    final disableUdpTile = () => !outgoingOnly
+        ? listTile(
+            icon: Icons.lan_outlined,
+            title: 'Disable UDP',
+            showTooltip: true,
+            tooltipMessage:
+                '${translate('disable-udp-tip')}\n\n${translate('server-oss-not-support-tip')}',
+            trailing: Switch(
+              value: bind.mainGetOptionSync(key: kOptionDisableUdp) == 'Y',
+              onChanged: isOptionFixed(kOptionDisableUdp)
+                  ? null
+                  : (value) async {
+                      await bind.mainSetOption(
+                          key: kOptionDisableUdp,
+                          value: value ? 'Y' : 'N');
+                      setState(() {});
+                    },
+            ),
+          )
+        : Offstage();
+
+    return _uuSettingsScroll([
+      _UuAccordionCard(
+        title: 'Punching and Connection',
+        initiallyExpanded: true,
+        children: [
+          nonPublicServerTile(disableUdpTile),
+          if (!hideWebSocket)
+            switchWidget(
+                Icons.web_asset_outlined,
+                'Use WebSocket',
+                '${translate('websocket_tip')}\n\n${translate('server-oss-not-support-tip')}',
+                kOptionAllowWebSocket),
+        ],
+      ),
+      if (!hideServer)
+        _UuAccordionCard(
+          title: 'Server',
+          children: [
+            listTile(
+              icon: Icons.dns_outlined,
+              title: 'ID/Relay Server',
+              onTap: () => showServerSettings(gFFI.dialogManager, setState),
+            ),
+          ],
         ),
-      ],
-    );
+      if (!hideProxy)
+        _UuAccordionCard(
+          title: 'Proxy',
+          children: [
+            listTile(
+              icon: Icons.network_ping_outlined,
+              title: 'Socks5/Http(s) Proxy',
+              onTap: changeSocks5Proxy,
+            ),
+          ],
+        ),
+      _UuAccordionCard(
+        title: 'Advanced',
+        children: [
+          nonPublicServerTile(() => switchWidget(
+              Icons.no_encryption_outlined,
+              'Allow insecure TLS fallback',
+              'allow-insecure-tls-fallback-tip',
+              kOptionAllowInsecureTLSFallback)),
+        ],
+      ),
+    ]);
   }
 }
 
@@ -2179,8 +2191,7 @@ class _Display extends StatefulWidget {
 class _DisplayState extends State<_Display> {
   @override
   Widget build(BuildContext context) {
-    final scrollController = ScrollController();
-    return ListView(controller: scrollController, children: [
+    return _uuSettingsScroll([
       viewStyle(context),
       scrollStyle(context),
       imageQuality(context),
@@ -2189,7 +2200,7 @@ class _DisplayState extends State<_Display> {
       if (shouldShowKeyboardModeSetting()) keyboardMode(),
       if (!isWeb) privacyModeImpl(context),
       other(context),
-    ]).marginOnly(bottom: _kListViewBottomMargin);
+    ]);
   }
 
   Widget viewStyle(BuildContext context) {
@@ -2484,13 +2495,9 @@ class _Account extends StatefulWidget {
 class _AccountState extends State<_Account> {
   @override
   Widget build(BuildContext context) {
-    final scrollController = ScrollController();
-    return ListView(
-      controller: scrollController,
-      children: [
-        _Card(title: 'Account', children: [accountAction(), useInfo()]),
-      ],
-    ).marginOnly(bottom: _kListViewBottomMargin);
+    return _uuSettingsScroll([
+      _Card(title: 'Account', children: [accountAction(), useInfo()]),
+    ]);
   }
 
   Widget accountAction() {
@@ -2628,11 +2635,10 @@ class _Printer extends StatefulWidget {
 class __PrinterState extends State<_Printer> {
   @override
   Widget build(BuildContext context) {
-    final scrollController = ScrollController();
-    return ListView(controller: scrollController, children: [
+    return _uuSettingsScroll([
       outgoing(context),
       incoming(context),
-    ]).marginOnly(bottom: _kListViewBottomMargin);
+    ]);
   }
 
   Widget outgoing(BuildContext context) {
@@ -2795,10 +2801,8 @@ class _AboutState extends State<_About> {
       final fingerprint = data['fingerprint'].toString();
       final myId = data['myId'].toString();
       const linkStyle = TextStyle(decoration: TextDecoration.underline);
-      final scrollController = ScrollController();
-      return SingleChildScrollView(
-        controller: scrollController,
-        child: _Card(title: translate('About RustDesk'), children: [
+      return _uuSettingsScroll([
+        _Card(title: translate('About RustDesk'), children: [
           Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -2864,7 +2868,7 @@ class _AboutState extends State<_About> {
             ],
           ).marginOnly(left: _kContentHMargin)
         ]),
-      );
+      ]);
     });
   }
 }
@@ -2874,6 +2878,107 @@ class _AboutState extends State<_About> {
 //#region components
 
 // ignore: non_constant_identifier_names
+/// UU prototype responsive card grid: `.set-grid` is
+/// `repeat(auto-fill, minmax(330px, 1fr))` with 12px gap.
+Widget _uuCardGrid(List<Widget> children) {
+  const double gap = 12;
+  final visible =
+      children.where((c) => !(c is Offstage && c.offstage)).toList();
+  return LayoutBuilder(builder: (context, constraints) {
+    final double maxW = constraints.maxWidth;
+    final int cols = maxW >= 700 ? 2 : 1;
+    final double cardW = (maxW - gap * (cols - 1)) / cols;
+    return Wrap(
+      spacing: gap,
+      runSpacing: gap,
+      crossAxisAlignment: WrapCrossAlignment.start,
+      children: visible.map((c) => SizedBox(width: cardW, child: c)).toList(),
+    );
+  });
+}
+
+Widget _uuSettingsScroll(List<Widget> children) {
+  return SingleChildScrollView(
+    padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
+    child: _uuCardGrid(children),
+  );
+}
+
+/// Collapsible card used by the Network settings tab, matching the UU
+/// prototype accordion (`.acc-head` + `.acc-body`).
+class _UuAccordionCard extends StatefulWidget {
+  final String title;
+  final bool initiallyExpanded;
+  final List<Widget> children;
+  const _UuAccordionCard({
+    Key? key,
+    required this.title,
+    this.initiallyExpanded = false,
+    required this.children,
+  }) : super(key: key);
+
+  @override
+  State<_UuAccordionCard> createState() => _UuAccordionCardState();
+}
+
+class _UuAccordionCardState extends State<_UuAccordionCard> {
+  late bool _expanded = widget.initiallyExpanded;
+
+  @override
+  Widget build(BuildContext context) {
+    final palette = UuPalette.of(context);
+    return Container(
+      decoration: BoxDecoration(
+        color: palette.panelBg,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: palette.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          InkWell(
+            onTap: () => setState(() => _expanded = !_expanded),
+            borderRadius: BorderRadius.circular(10),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(15, 13, 15, 13),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      translate(widget.title),
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: palette.text,
+                      ),
+                    ),
+                  ),
+                  Icon(
+                    _expanded
+                        ? Icons.keyboard_arrow_up_rounded
+                        : Icons.keyboard_arrow_down_rounded,
+                    size: 18,
+                    color: palette.secondary,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (_expanded) ...[
+            Divider(
+                height: 1,
+                indent: 15,
+                endIndent: 15,
+                color: palette.border.withOpacity(0.75)),
+            ...widget.children,
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 Widget _Card(
     {required String title,
     required List<Widget> children,
@@ -2886,53 +2991,45 @@ Widget _Card(
       if (i != children.length - 1) {
         content.add(Divider(
           height: 1,
-          indent: 20,
-          endIndent: 20,
+          indent: 15,
+          endIndent: 15,
           color: palette.border.withOpacity(0.75),
         ));
       }
     }
-    return Padding(
-      padding: const EdgeInsets.only(left: 32, right: 32, top: 16),
-      child: Align(
-        alignment: Alignment.topLeft,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 880),
-          child: Container(
-            decoration: BoxDecoration(
-              color: palette.panelBg,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: palette.border),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                if (title.isNotEmpty)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 14, 20, 2),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            translate(title),
-                            textAlign: TextAlign.start,
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: palette.secondary,
-                            ),
-                          ),
-                        ),
-                        ...?title_suffix
-                      ],
+    return Container(
+      decoration: BoxDecoration(
+        color: palette.panelBg,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: palette.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (title.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(15, 13, 15, 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      translate(title),
+                      textAlign: TextAlign.start,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: palette.text,
+                      ),
                     ),
                   ),
-                ...content,
-                const SizedBox(height: 4),
-              ],
+                  ...?title_suffix
+                ],
+              ),
             ),
-          ),
-        ),
+          ...content,
+          const SizedBox(height: 4),
+        ],
       ),
     );
   });
