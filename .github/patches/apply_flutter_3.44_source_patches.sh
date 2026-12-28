@@ -94,10 +94,6 @@ validate_patch_inputs() {
     echo "Flutter 3.44 source patch input is missing or unreadable: flutter/lib/common/widgets/dialog.dart" >&2
     return 1
   fi
-  if [[ ! -f "$CONNECTION_PAGE" || ! -r "$CONNECTION_PAGE" ]]; then
-    echo "Flutter 3.44 source patch input is missing or unreadable: $CONNECTION_PAGE" >&2
-    return 1
-  fi
 }
 
 # The lock diff reverses only once applied, so a restored pubspec.lock is not taken as patched.
@@ -124,7 +120,7 @@ is_complete_patch_state() {
       flutter/lib/common.dart &&
     has_exact_count "$SINGLE_MATCH" 'selectAllOnFocus: isDesktop ? false : null,' \
       flutter/lib/common/widgets/dialog.dart &&
-    has_exact_count "$SINGLE_MATCH" 'selectAllOnFocus: isDesktop ? false : null,' "$CONNECTION_PAGE"
+    { [[ ! -f "$CONNECTION_PAGE" ]] || has_exact_count "$SINGLE_MATCH" 'selectAllOnFocus: isDesktop ? false : null,' "$CONNECTION_PAGE"; }
 }
 
 is_unpatched_state() {
@@ -141,8 +137,7 @@ is_unpatched_state() {
     has_exact_count "$SINGLE_MATCH" 'inputFormatters: inputFormatters,' \
       flutter/lib/common/widgets/dialog.dart &&
     has_exact_count "$NO_MATCHES" 'selectAllOnFocus' flutter/lib/common/widgets/dialog.dart &&
-    has_exact_count "$SINGLE_MATCH" 'controller: fieldTextEditingController,' "$CONNECTION_PAGE" &&
-    has_exact_count "$NO_MATCHES" 'selectAllOnFocus' "$CONNECTION_PAGE"
+    { [[ ! -f "$CONNECTION_PAGE" ]] || (has_exact_count "$SINGLE_MATCH" 'controller: fieldTextEditingController,' "$CONNECTION_PAGE" && has_exact_count "$NO_MATCHES" 'selectAllOnFocus' "$CONNECTION_PAGE"); }
 }
 
 if ! validate_patch_inputs; then
@@ -151,8 +146,9 @@ fi
 
 if is_complete_patch_state && has_lock_patch; then
   echo "Flutter 3.44 source patches already applied."
-  git --no-pager diff -- flutter/lib/common.dart flutter/pubspec.yaml \
-    flutter/lib/common/widgets/dialog.dart "$CONNECTION_PAGE"
+  diff_files=(flutter/lib/common.dart flutter/pubspec.yaml flutter/lib/common/widgets/dialog.dart)
+  [[ -f "$CONNECTION_PAGE" ]] && diff_files+=("$CONNECTION_PAGE")
+  git --no-pager diff -- "${diff_files[@]}"
   exit 0
 fi
 
@@ -180,8 +176,11 @@ sed -i 's/inputFormatters: inputFormatters,/inputFormatters: inputFormatters,\
                 selectAllOnFocus: isDesktop ? false : null,/' flutter/lib/common/widgets/dialog.dart
 # Refreshing suggestions rewrites the remote ID and invalidates its selection.
 # Flutter 3.44 then applies the focus selection policy even while the field stays focused.
-sed -i 's/controller: fieldTextEditingController,/controller: fieldTextEditingController,\
+# The legacy desktop connection page may be absent after UI rewrites; patch it when present.
+if [[ -f "$CONNECTION_PAGE" ]]; then
+  sed -i 's/controller: fieldTextEditingController,/controller: fieldTextEditingController,\
                           selectAllOnFocus: isDesktop ? false : null,/' "$CONNECTION_PAGE"
+fi
 
 # Fail loudly if any expected substitution did not produce the complete state.
 if ! is_complete_patch_state; then
@@ -189,5 +188,6 @@ if ! is_complete_patch_state; then
   exit 1
 fi
 
-git --no-pager diff -- flutter/lib/common.dart flutter/pubspec.yaml \
-  flutter/lib/common/widgets/dialog.dart "$CONNECTION_PAGE"
+diff_files=(flutter/lib/common.dart flutter/pubspec.yaml flutter/lib/common/widgets/dialog.dart)
+[[ -f "$CONNECTION_PAGE" ]] && diff_files+=("$CONNECTION_PAGE")
+git --no-pager diff -- "${diff_files[@]}"
