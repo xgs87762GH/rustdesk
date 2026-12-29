@@ -84,6 +84,17 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
     return null;
   }
 
+  /// Placeholder client used when the 请求 / 被控中 tabs are previewed without
+  /// a real connection. Its id is -1 so actions never touch a real session.
+  Client _previewClient({bool authorized = false}) {
+    return Client(-1, authorized, false, false, 'Laptop-8F2A', '893 471 025',
+        false, true, true);
+  }
+
+  void _previewHint() {
+    showToast(translate('(Preview)'));
+  }
+
   // ---------------------------------------------------------------------------
   // Building blocks
   // ---------------------------------------------------------------------------
@@ -510,9 +521,12 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
       _requestSince = _now;
       _autoRejected = false;
     }
+    final preview = client.id <= 0;
     final elapsed = _now.difference(_requestSince!).inSeconds;
-    final remaining = (_autoRejectSeconds - elapsed).clamp(0, _autoRejectSeconds);
-    if (remaining <= 0 && !_autoRejected) {
+    final remaining = preview
+        ? _autoRejectSeconds - (elapsed % _autoRejectSeconds)
+        : (_autoRejectSeconds - elapsed).clamp(0, _autoRejectSeconds);
+    if (!preview && remaining <= 0 && !_autoRejected) {
       _autoRejected = true;
       Future.microtask(() {
         if (mounted) model.sendLoginResponse(client, false);
@@ -578,8 +592,14 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Text(
-                '${translate('The partner will get the following permissions and cannot view or control this device before you tap Accept')}：'
-                '${translate('Screen, input control, file transfer, audio capture, clipboard')}',
+                () {
+                  final head = translate(
+                      'The partner will get the following permissions and cannot view or control this device before you tap Accept');
+                  final sep = head.endsWith('：') || head.endsWith(':')
+                      ? ''
+                      : '：';
+                  return '$head$sep${translate('Screen, input control, file transfer, audio capture, clipboard')}';
+                }(),
                 style: TextStyle(
                     fontSize: 12, color: theme.secondary, height: 1.7),
               ),
@@ -601,24 +621,30 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
             UuiMobileCta(
               translate('Accept connection'),
               icon: Icons.lock_open_rounded,
-              onTap: () => model.sendLoginResponse(client, true),
+              onTap: preview
+                  ? _previewHint
+                  : () => model.sendLoginResponse(client, true),
             ),
             const SizedBox(height: 10),
             Row(
               children: [
                 Expanded(
                   child: OutlinedButton(
-                    onPressed: () => model.sendLoginResponse(client, false),
+                    onPressed: preview
+                        ? _previewHint
+                        : () => model.sendLoginResponse(client, false),
                     child: Text(translate('Reject')),
                   ),
                 ),
                 const SizedBox(width: 10),
                 Expanded(
                   child: OutlinedButton(
-                    onPressed: () {
-                      bind.cmCloseConnection(connId: client.id);
-                      gFFI.invokeMethod('cancel_notification', client.id);
-                    },
+                    onPressed: preview
+                        ? _previewHint
+                        : () {
+                            bind.cmCloseConnection(connId: client.id);
+                            gFFI.invokeMethod('cancel_notification', client.id);
+                          },
                     child: Text(translate('Disconnect')),
                   ),
                 ),
@@ -640,6 +666,10 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
     final peer = client.peerId.isEmpty ? client.name : client.peerId;
 
     void endSession() {
+      if (client.id <= 0) {
+        _previewHint();
+        return;
+      }
       bind.cmCloseConnection(connId: client.id);
       gFFI.invokeMethod('cancel_notification', client.id);
     }
@@ -900,15 +930,17 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
                   UuiMobileCta(
                     translate(pending != null
                         ? 'View connection request'
-                        : 'Start service'),
+                        : model.isStart
+                            ? 'Stop service'
+                            : 'Start service'),
                     icon: pending != null
                         ? Icons.notifications_active_outlined
-                        : Icons.play_arrow_rounded,
+                        : model.isStart
+                            ? Icons.stop_rounded
+                            : Icons.play_arrow_rounded,
                     onTap: () {
                       if (pending != null) {
                         setState(() => _manualState = _BeState.request);
-                      } else if (model.isStart) {
-                        showToast(translate('No pending connection requests'));
                       } else {
                         model.toggleService();
                       }
@@ -952,10 +984,12 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
           final active = _activeClient(model);
 
           List<Widget> body;
-          if (state == _BeState.request && pending != null) {
-            body = _requestBody(model, pending, theme);
-          } else if (state == _BeState.active && active != null) {
-            body = _activeBody(model, active, theme);
+          if (state == _BeState.request) {
+            body = _requestBody(
+                model, pending ?? _previewClient(), theme);
+          } else if (state == _BeState.active) {
+            body = _activeBody(model,
+                active ?? _previewClient(authorized: true), theme);
           } else if (state == _BeState.bg) {
             body = _bgBody(model, theme);
           } else {
