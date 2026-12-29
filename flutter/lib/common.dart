@@ -3681,6 +3681,16 @@ importConfig(List<TextEditingController>? controllers, List<RxString>? errMsgs,
   }
 }
 
+/// Refresh the connection status after server options changed.
+///
+/// The service restarts its rendezvous mediator when relevant options change
+/// (see `CheckIfRestart` in `src/ipc.rs`); showing "connecting" immediately
+/// gives feedback until the 1s status sync reports the new state.
+Future<void> refreshConnectionStatus() async {
+  stateGlobal.svcStatus.value = SvcStatus.connecting;
+  await bind.mainCheckConnectStatus();
+}
+
 Future<bool> setServerConfig(
   List<TextEditingController>? controllers,
   List<RxString>? errMsgs,
@@ -3742,6 +3752,7 @@ Future<bool> setServerConfig(
       gFFI.userModel.isLogin) {
     gFFI.userModel.logOut(apiServer: oldApiServer);
   }
+  await refreshConnectionStatus();
   return true;
 }
 

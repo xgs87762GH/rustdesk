@@ -1077,6 +1077,8 @@ pub fn main_set_option(key: String, value: String) -> hbb_common::anyhow::Result
         || key.eq(keys::OPTION_ALLOW_WEBSOCKET)
         || key.eq(keys::OPTION_DISABLE_UDP)
         || key.eq("api-server")
+        || key.eq("relay-server")
+        || key.eq("key")
     {
         if is_allow_tls_fallback {
             hbb_common::tls::reset_tls_cache();

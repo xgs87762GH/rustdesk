@@ -903,27 +903,6 @@ class _GeneralState extends State<_General> {
           'Capture screen using DirectX',
           kOptionDirectxCapture,
         ),
-      if (!isWeb && !incomingOnly) ...[
-        _OptionCheckBox(
-          context,
-          'Enable TCP hole punching',
-          kOptionEnableTcpPunch,
-          isServer: false,
-        ),
-        _OptionCheckBox(
-          context,
-          'Enable UDP hole punching',
-          kOptionEnableUdpPunch,
-          isServer: false,
-        ),
-        _OptionCheckBox(
-          context,
-          'Enable IPv6 P2P connection',
-          kOptionEnableIpv6Punch,
-          isServer: false,
-        ),
-      ],
-      if (!incomingOnly) ...webrtcOptions(context),
       if (!isWeb && !incomingOnly)
         Tooltip(
           message: translate('sync-clipboard-between-sessions-tip'),
@@ -1216,87 +1195,6 @@ class _GeneralState extends State<_General> {
   // attempt a chance to win. It only means anything while WebRTC is on, so it
   // follows the checkbox as an indented sub-option and is hidden outright when
   // the box is clear — the shape `directIp` uses for its port.
-  List<Widget> webrtcOptions(BuildContext context) {
-    final stored = bind.mainGetLocalOption(key: kOptionRelayFallbackDelay);
-    final controller = TextEditingController(text: stored);
-    // What the field holds against what is saved. Apply is offered only while
-    // the two differ, so an untouched field shows no button at all, and neither
-    // does one typed back to its saved value or cleared when nothing was saved
-    // — the state an "edited" flag alone would still call dirty.
-    final typed = RxString(stored);
-    final saved = RxString(stored);
-    return [
-      _OptionCheckBox(
-        context,
-        'Enable WebRTC P2P connection',
-        kOptionEnableWebrtc,
-        isServer: false,
-        update: (_) => setState(() {}),
-      ),
-      () {
-        final enabled = mainGetLocalBoolOptionSync(kOptionEnableWebrtc);
-        final isOptFixed = isOptionFixed(kOptionRelayFallbackDelay);
-        return Offstage(
-          offstage: !enabled,
-          child: Tooltip(
-            message: translate('relay-fallback-delay-tip'),
-            child: UuiField(
-              title: 'Relay fallback delay in seconds',
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  TextField(
-                    controller: controller,
-                    enabled: enabled && !isOptFixed,
-                    onChanged: (v) => typed.value = v,
-                    inputFormatters: [
-                      // Seconds, at most one decimal. Clearing the field is
-                      // allowed and restores the built-in default.
-                      FilteringTextInputFormatter.allow(
-                          RegExp(r'^([0-9]|[1-9][0-9])(\.[0-9]?)?$')),
-                    ],
-                    style: TextStyle(
-                        fontSize: 13.5, color: UuiTheme.of(context).text),
-                    decoration: uuiInputDecoration(context,
-                        hintText: '2.5', enabled: enabled && !isOptFixed),
-                  ).workaroundFreezeLinuxMint(),
-                  Obx(() => Offstage(
-                        offstage: typed.value.trim() == saved.value.trim(),
-                        child: Padding(
-                          padding: const EdgeInsets.only(top: 10),
-                          child: SizedBox(
-                            width: double.infinity,
-                            child: ElevatedButton(
-                              style: uuiBlockButtonStyle(context),
-                              onPressed: enabled &&
-                                      !isOptFixed &&
-                                      !typed.value.trim().endsWith('.') &&
-                                      double.tryParse(typed.value.trim()) != 0
-                                  ? () async {
-                                      final v = controller.text.trim();
-                                      await bind.mainSetLocalOption(
-                                          key: kOptionRelayFallbackDelay,
-                                          value: v);
-                                      if (controller.text != v) {
-                                        controller.text = v;
-                                      }
-                                      typed.value = v;
-                                      saved.value = v;
-                                    }
-                                  : null,
-                              child: Text(translate('Apply')),
-                            ),
-                          ),
-                        ),
-                      ))
-                ],
-              ),
-            ),
-          ),
-        );
-      }(),
-    ];
-  }
 }
 
 enum _AccessMode {
@@ -1975,6 +1873,74 @@ class _NetworkState extends State<_Network> with AutomaticKeepAliveClientMixin {
     return network(context);
   }
 
+  /// Consolidated "Punching and Connection" rows (classification scheme A).
+  /// P2P/hole-punching options used to live under "General -> Other"; keeping
+  /// them here means the network page owns every connection-related option.
+  List<Widget> punchingOptions(
+    BuildContext context,
+    Widget Function(Widget Function()) nonPublicServerTile,
+    bool hideWebSocket,
+  ) {
+    final incomingOnly = bind.isIncomingOnly();
+    final outgoingOnly = bind.isOutgoingOnly();
+    return [
+      if (!isWeb && !incomingOnly) ...[
+        _OptionCheckBox(
+          context,
+          'Enable TCP hole punching',
+          kOptionEnableTcpPunch,
+          isServer: false,
+        ),
+        _OptionCheckBox(
+          context,
+          'Enable UDP hole punching',
+          kOptionEnableUdpPunch,
+          isServer: false,
+        ),
+        _OptionCheckBox(
+          context,
+          'Enable IPv6 P2P connection',
+          kOptionEnableIpv6Punch,
+          isServer: false,
+        ),
+      ],
+      if (!incomingOnly) ...webrtcOptions(context),
+      nonPublicServerTile(() {
+        if (outgoingOnly) return Offstage();
+        return Tooltip(
+          message:
+              '${translate('disable-udp-tip')}\n\n${translate('server-oss-not-support-tip')}',
+          child: UuiToggleField(
+            title: 'Disable UDP',
+            value: bind.mainGetOptionSync(key: kOptionDisableUdp) == 'Y',
+            onChanged: isOptionFixed(kOptionDisableUdp)
+                ? null
+                : (value) async {
+                    await bind.mainSetOption(
+                        key: kOptionDisableUdp, value: value ? 'Y' : 'N');
+                    setState(() {});
+                  },
+          ),
+        );
+      }),
+      if (!hideWebSocket)
+        Tooltip(
+          message:
+              '${translate('websocket_tip')}\n\n${translate('server-oss-not-support-tip')}',
+          child: UuiToggleField(
+            title: 'Use WebSocket',
+            value: mainGetBoolOptionSync(kOptionAllowWebSocket),
+            onChanged: isOptionFixed(kOptionAllowWebSocket)
+                ? null
+                : (value) {
+                    mainSetBoolOption(kOptionAllowWebSocket, value);
+                    setState(() {});
+                  },
+          ),
+        ),
+    ];
+  }
+
   Widget network(BuildContext context) {
     final hideServer =
         bind.mainGetBuildinOption(key: kOptionHideServerSetting) == 'Y';
@@ -1982,12 +1948,6 @@ class _NetworkState extends State<_Network> with AutomaticKeepAliveClientMixin {
         isWeb || bind.mainGetBuildinOption(key: kOptionHideProxySetting) == 'Y';
     final hideWebSocket = isWeb ||
         bind.mainGetBuildinOption(key: kOptionHideWebSocketSetting) == 'Y';
-
-    if (hideServer && hideProxy && hideWebSocket) {
-      return Offstage();
-    }
-
-    final outgoingOnly = bind.isOutgoingOnly();
 
     Widget nonPublicServerTile(Widget Function() builder) {
       if (isWeb) return Offstage();
@@ -1999,41 +1959,10 @@ class _NetworkState extends State<_Network> with AutomaticKeepAliveClientMixin {
     }
 
     return UuiSettingsScroll(children: [
-      UuiSettingsCard(title: 'Punching and Connection', children: [
-        nonPublicServerTile(() {
-          if (outgoingOnly) return Offstage();
-          return Tooltip(
-            message:
-                '${translate('disable-udp-tip')}\n\n${translate('server-oss-not-support-tip')}',
-            child: UuiToggleField(
-              title: 'Disable UDP',
-              value: bind.mainGetOptionSync(key: kOptionDisableUdp) == 'Y',
-              onChanged: isOptionFixed(kOptionDisableUdp)
-                  ? null
-                  : (value) async {
-                      await bind.mainSetOption(
-                          key: kOptionDisableUdp, value: value ? 'Y' : 'N');
-                      setState(() {});
-                    },
-            ),
-          );
-        }),
-        if (!hideWebSocket)
-          Tooltip(
-            message:
-                '${translate('websocket_tip')}\n\n${translate('server-oss-not-support-tip')}',
-            child: UuiToggleField(
-              title: 'Use WebSocket',
-              value: mainGetBoolOptionSync(kOptionAllowWebSocket),
-              onChanged: isOptionFixed(kOptionAllowWebSocket)
-                  ? null
-                  : (value) {
-                      mainSetBoolOption(kOptionAllowWebSocket, value);
-                      setState(() {});
-                    },
-            ),
-          ),
-      ]),
+      UuiSettingsCard(
+          title: 'Punching and Connection',
+          children:
+              punchingOptions(context, nonPublicServerTile, hideWebSocket)),
       if (!hideServer)
         UuiSettingsCard(title: 'Server', children: [
           UuiField(
@@ -2071,6 +2000,88 @@ class _NetworkState extends State<_Network> with AutomaticKeepAliveClientMixin {
             )),
       ]),
     ]);
+  }
+
+  List<Widget> webrtcOptions(BuildContext context) {
+    final stored = bind.mainGetLocalOption(key: kOptionRelayFallbackDelay);
+    final controller = TextEditingController(text: stored);
+    // What the field holds against what is saved. Apply is offered only while
+    // the two differ, so an untouched field shows no button at all, and neither
+    // does one typed back to its saved value or cleared when nothing was saved
+    // — the state an "edited" flag alone would still call dirty.
+    final typed = RxString(stored);
+    final saved = RxString(stored);
+    return [
+      _OptionCheckBox(
+        context,
+        'Enable WebRTC P2P connection',
+        kOptionEnableWebrtc,
+        isServer: false,
+        update: (_) => setState(() {}),
+      ),
+      () {
+        final enabled = mainGetLocalBoolOptionSync(kOptionEnableWebrtc);
+        final isOptFixed = isOptionFixed(kOptionRelayFallbackDelay);
+        return Offstage(
+          offstage: !enabled,
+          child: Tooltip(
+            message: translate('relay-fallback-delay-tip'),
+            child: UuiField(
+              title: 'Relay fallback delay in seconds',
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  TextField(
+                    controller: controller,
+                    enabled: enabled && !isOptFixed,
+                    onChanged: (v) => typed.value = v,
+                    inputFormatters: [
+                      // Seconds, at most one decimal. Clearing the field is
+                      // allowed and restores the built-in default.
+                      FilteringTextInputFormatter.allow(
+                          RegExp(r'^([0-9]|[1-9][0-9])(\.[0-9]?)?$')),
+                    ],
+                    style: TextStyle(
+                        fontSize: 13.5, color: UuiTheme.of(context).text),
+                    decoration: uuiInputDecoration(context,
+                        hintText: '2.5', enabled: enabled && !isOptFixed),
+                  ).workaroundFreezeLinuxMint(),
+                  Obx(() => Offstage(
+                        offstage: typed.value.trim() == saved.value.trim(),
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 10),
+                          child: SizedBox(
+                            width: double.infinity,
+                            child: ElevatedButton(
+                              style: uuiBlockButtonStyle(context),
+                              onPressed: enabled &&
+                                      !isOptFixed &&
+                                      !typed.value.trim().endsWith('.') &&
+                                      double.tryParse(typed.value.trim()) != 0
+                                  ? () async {
+                                      final v = controller.text.trim();
+                                      await bind.mainSetLocalOption(
+                                          key: kOptionRelayFallbackDelay,
+                                          value: v);
+                                      if (controller.text != v) {
+                                        controller.text = v;
+                                      }
+                                      typed.value = v;
+                                      saved.value = v;
+                                    }
+                                  : null,
+                              child: Text(translate('Apply')),
+                            ),
+                          ),
+                        ),
+                      ))
+                ],
+              ),
+            ),
+          ),
+        );
+      }(),
+    ];
   }
 }
 
@@ -2824,8 +2835,7 @@ Widget _Radio<T>(BuildContext context,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(11),
             border: Border.all(
-              color:
-                  selected ? theme.accent.withOpacity(0.4) : theme.border,
+              color: selected ? theme.accent.withOpacity(0.4) : theme.border,
             ),
           ),
           padding: const EdgeInsets.only(left: 4, right: 12),
