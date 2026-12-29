@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common/widgets/peers_view.dart';
 import 'package:flutter_hbb/desktop/uui/actions.dart';
 import 'package:flutter_hbb/desktop/uui/navigation.dart';
+import 'package:flutter_hbb/desktop/uui/service_state.dart';
 import 'package:flutter_hbb/desktop/uui/theme.dart';
 import 'package:flutter_hbb/models/peer_model.dart';
 
@@ -26,6 +27,26 @@ class UuiDeviceListPage extends StatefulWidget {
 }
 
 class _UuiDeviceListPageState extends State<UuiDeviceListPage> {
+  @override
+  void initState() {
+    super.initState();
+    uuiLocalId.addListener(_onStateChanged);
+    peerSearchTextController.addListener(_onStateChanged);
+  }
+
+  @override
+  void dispose() {
+    uuiLocalId.removeListener(_onStateChanged);
+    peerSearchTextController.removeListener(_onStateChanged);
+    super.dispose();
+  }
+
+  void _onStateChanged() {
+    if (mounted) setState(() {});
+  }
+
+  bool _isRemotePeer(Peer peer) => !uuiIsLocalPeer(peer.id);
+
   String _title() {
     switch (widget.view) {
       case UuiDesktopView.recent:
@@ -133,19 +154,19 @@ class _UuiDeviceListPageState extends State<UuiDeviceListPage> {
   Widget _buildListView() {
     switch (widget.view) {
       case UuiDesktopView.recent:
-        return RecentPeersView(embedded: true);
+        return RecentPeersView(embedded: true, peerFilter: _isRemotePeer);
       case UuiDesktopView.favorites:
-        return FavoritePeersView(embedded: true);
+        return FavoritePeersView(embedded: true, peerFilter: _isRemotePeer);
       case UuiDesktopView.discovered:
-        return DiscoveredPeersView(embedded: true);
+        return DiscoveredPeersView(embedded: true, peerFilter: _isRemotePeer);
       case UuiDesktopView.addressBook:
-        return AddressBookPeersView(embedded: true);
+        return AddressBookPeersView(embedded: true, peerFilter: _isRemotePeer);
       case UuiDesktopView.accessible:
-        return MyGroupPeerView(embedded: true);
+        return MyGroupPeerView(embedded: true, peerFilter: _isRemotePeer);
       case UuiDesktopView.allDevices:
         return _allDevicesTable();
       default:
-        return RecentPeersView(embedded: true);
+        return RecentPeersView(embedded: true, peerFilter: _isRemotePeer);
     }
   }
 
@@ -161,6 +182,7 @@ class _UuiDeviceListPageState extends State<UuiDeviceListPage> {
     ]) {
       for (final peer in source) {
         if (peer.id.isEmpty || seen.contains(peer.id)) continue;
+        if (uuiIsLocalPeer(peer.id)) continue;
         seen.add(peer.id);
         result.add(peer);
       }

@@ -472,9 +472,11 @@ class RecentPeersView extends BasePeersView {
       {Key? key,
       EdgeInsets? menuPadding,
       ScrollController? scrollController,
-      bool embedded = false})
+      bool embedded = false,
+      PeerFilter? peerFilter})
       : super(
           key: key,
+          peerFilter: peerFilter,
           peerTabIndex: PeerTabIndex.recent,
           embedded: embedded,
           peerCardBuilder: (Peer peer) => RecentPeerCard(
@@ -496,9 +498,11 @@ class FavoritePeersView extends BasePeersView {
       {Key? key,
       EdgeInsets? menuPadding,
       ScrollController? scrollController,
-      bool embedded = false})
+      bool embedded = false,
+      PeerFilter? peerFilter})
       : super(
           key: key,
+          peerFilter: peerFilter,
           peerTabIndex: PeerTabIndex.fav,
           embedded: embedded,
           peerCardBuilder: (Peer peer) => FavoritePeerCard(
@@ -520,9 +524,11 @@ class DiscoveredPeersView extends BasePeersView {
       {Key? key,
       EdgeInsets? menuPadding,
       ScrollController? scrollController,
-      bool embedded = false})
+      bool embedded = false,
+      PeerFilter? peerFilter})
       : super(
           key: key,
+          peerFilter: peerFilter,
           peerTabIndex: PeerTabIndex.lan,
           embedded: embedded,
           peerCardBuilder: (Peer peer) => DiscoveredPeerCard(
@@ -545,13 +551,15 @@ class AddressBookPeersView extends BasePeersView {
       {Key? key,
       EdgeInsets? menuPadding,
       ScrollController? scrollController,
-      bool embedded = false})
+      bool embedded = false,
+      PeerFilter? peerFilter})
       : super(
           key: key,
           peerTabIndex: PeerTabIndex.ab,
           embedded: embedded,
           peerFilter: (Peer peer) =>
-              _hitTag(gFFI.abModel.selectedTags, peer.tags),
+              _hitTag(gFFI.abModel.selectedTags, peer.tags) &&
+              (peerFilter == null || peerFilter(peer)),
           peerCardBuilder: (Peer peer) => AddressBookPeerCard(
             peer: peer,
             menuPadding: menuPadding,
@@ -592,12 +600,14 @@ class MyGroupPeerView extends BasePeersView {
       {Key? key,
       EdgeInsets? menuPadding,
       ScrollController? scrollController,
-      bool embedded = false})
+      bool embedded = false,
+      PeerFilter? peerFilter})
       : super(
           key: key,
           peerTabIndex: PeerTabIndex.group,
           embedded: embedded,
-          peerFilter: filter,
+          peerFilter: (Peer peer) =>
+              filter(peer) && (peerFilter == null || peerFilter(peer)),
           peerCardBuilder: (Peer peer) => MyGroupPeerCard(
             peer: peer,
             menuPadding: menuPadding,

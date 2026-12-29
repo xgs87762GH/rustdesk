@@ -1,8 +1,7 @@
-import 'dart:io';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/uui/navigation.dart';
+import 'package:flutter_hbb/desktop/uui/service_state.dart';
 import 'package:flutter_hbb/desktop/uui/theme.dart';
 import 'package:flutter_hbb/models/ab_model.dart';
 import 'package:flutter_hbb/models/peer_model.dart';
@@ -28,7 +27,26 @@ class _UuiSidebarState extends State<UuiSidebar> {
   bool _devicesExpanded = true;
   bool _assistExpanded = true;
 
+  @override
+  void initState() {
+    super.initState();
+    uuiLocalId.addListener(_onLocalIdChanged);
+  }
+
+  @override
+  void dispose() {
+    uuiLocalId.removeListener(_onLocalIdChanged);
+    super.dispose();
+  }
+
+  void _onLocalIdChanged() {
+    if (mounted) setState(() {});
+  }
+
   void _navigate(UuiDesktopView view) {
+    if (view == UuiDesktopView.home) {
+      uuiFeaturedPeerId.value = '';
+    }
     uuiDesktopView.value = view;
     if (view == UuiDesktopView.assist) {
       uuiFocusRemoteId.value++;
@@ -100,6 +118,16 @@ class _UuiSidebarState extends State<UuiSidebar> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
+                        _tile(
+                          theme,
+                          icon: current == UuiDesktopView.home
+                              ? Icons.home_rounded
+                              : Icons.home_outlined,
+                          label: translate('Home'),
+                          selected: current == UuiDesktopView.home,
+                          grayIcon: current != UuiDesktopView.home,
+                          onTap: () => _navigate(UuiDesktopView.home),
+                        ),
                         _sectionHeader(
                           theme,
                           translate('My Devices'),
@@ -108,7 +136,6 @@ class _UuiSidebarState extends State<UuiSidebar> {
                               () => _devicesExpanded = !_devicesExpanded),
                         ),
                         if (_devicesExpanded) ...[
-                          _localDeviceTile(theme),
                           _remoteDeviceTiles(theme, current),
                           _tile(
                             theme,
@@ -280,34 +307,6 @@ class _UuiSidebarState extends State<UuiSidebar> {
     );
   }
 
-  Widget _localDeviceTile(UuiTheme theme) {
-    String name = '';
-    try {
-      name = Platform.localHostname;
-    } catch (_) {}
-    if (name.isEmpty) name = translate('This device');
-    return _deviceTile(
-      theme,
-      name: name,
-      platform: _currentPlatform(),
-      online: true,
-      leadingDot: true,
-      selected: uuiDesktopView.value == UuiDesktopView.home &&
-          uuiFeaturedPeerId.value.isEmpty,
-      onTap: () {
-        uuiFeaturedPeerId.value = '';
-        uuiDesktopView.value = UuiDesktopView.home;
-      },
-    );
-  }
-
-  String _currentPlatform() {
-    if (isWindows) return kPeerPlatformWindows;
-    if (isMacOS) return kPeerPlatformMacOS;
-    if (isLinux) return kPeerPlatformLinux;
-    return '';
-  }
-
   Widget _remoteDeviceTiles(UuiTheme theme, UuiDesktopView current) {
     return AnimatedBuilder(
       animation: Listenable.merge([
@@ -342,16 +341,13 @@ class _UuiSidebarState extends State<UuiSidebar> {
   List<Peer> _visiblePeers() {
     final result = <Peer>[];
     final seen = <String>{};
-    final localId = gFFI.serverModel.serverId.text.replaceAll(' ', '');
     for (final source in [
       gFFI.favoritePeersModel.peers,
       gFFI.recentPeersModel.peers,
     ]) {
       for (final peer in source) {
         if (peer.id.isEmpty || seen.contains(peer.id)) continue;
-        if (localId.isNotEmpty && peer.id.replaceAll(' ', '') == localId) {
-          continue;
-        }
+        if (uuiIsLocalPeer(peer.id)) continue;
         seen.add(peer.id);
         result.add(peer);
       }
@@ -376,7 +372,7 @@ class _UuiSidebarState extends State<UuiSidebar> {
       gFFI.groupModel.peersModel.peers,
     ]) {
       for (final p in source) {
-        if (p.id.isNotEmpty) seen.add(p.id);
+        if (p.id.isNotEmpty && !uuiIsLocalPeer(p.id)) seen.add(p.id);
       }
     }
     return seen.length;

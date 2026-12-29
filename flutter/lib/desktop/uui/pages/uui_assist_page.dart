@@ -79,7 +79,10 @@ class _UuiAssistPageState extends State<UuiAssistPage> {
                           ? translate('Service is not running')
                           : ready
                               ? translate('Ready')
-                              : translate('connecting_status');
+                              : stateGlobal.svcStatus.value ==
+                                      SvcStatus.connecting
+                                  ? translate('connecting_status')
+                                  : translate('not_ready_status');
                       return UuiStatusTag(label, online: running && ready);
                     }),
                   ],

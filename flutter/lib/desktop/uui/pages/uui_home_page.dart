@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/uui/actions.dart';
 import 'package:flutter_hbb/desktop/uui/navigation.dart';
+import 'package:flutter_hbb/desktop/uui/service_state.dart';
 import 'package:flutter_hbb/desktop/uui/theme.dart';
 import 'package:flutter_hbb/desktop/uui/widgets/hero.dart';
 import 'package:flutter_hbb/desktop/uui/widgets/quick_launch.dart';
@@ -49,10 +50,8 @@ class _UuiHomePageState extends State<UuiHomePage> {
         if (p.id == id) return p;
       }
     }
-    final localId = gFFI.serverModel.serverId.text.replaceAll(' ', '');
     for (final p in all) {
-      if (p.id.isEmpty) continue;
-      if (localId.isNotEmpty && p.id.replaceAll(' ', '') == localId) continue;
+      if (p.id.isEmpty || uuiIsLocalPeer(p.id)) continue;
       return p;
     }
     return null;
@@ -91,6 +90,7 @@ class _UuiHomePageState extends State<UuiHomePage> {
           gFFI.recentPeersModel,
           gFFI.lanPeersModel,
           gFFI.peerTabModel,
+          uuiLocalId,
         ]),
         builder: (context, ___) {
           final theme = UuiTheme.of(context);
