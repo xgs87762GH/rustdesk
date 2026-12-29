@@ -182,7 +182,8 @@ class _UuiDevicesPageState extends State<UuiDevicesPage> {
             else
               ...offline.map((p) => _deviceCard(context, p)),
             const SizedBox(height: 14),
-            _serviceCard(context),
+            // 本机服务（被控端）仅 Android 可用，iOS 无服务页签也不提供被控。
+            if (isAndroid) _serviceCard(context),
           ],
         );
       },

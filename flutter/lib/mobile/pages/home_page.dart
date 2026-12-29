@@ -59,10 +59,14 @@ class HomePageState extends State<HomePage> {
         appBarActions: [],
       ));
     }
-    if (isAndroid && !bind.isOutgoingOnly()) {
+    if (!bind.isOutgoingOnly()) {
       _chatPageTabIndex = -1;
+      // 协助（远程协助他人）在 iOS 上同样可用；服务（被控端）只有 Android
+      // 能提供屏幕捕获，iOS 不显示该页签。
       _pages.add(UuiAssistPage());
-      _pages.add(UuiServicePage());
+      if (isAndroid) {
+        _pages.add(UuiServicePage());
+      }
     }
     _pages.add(SettingsPage());
   }

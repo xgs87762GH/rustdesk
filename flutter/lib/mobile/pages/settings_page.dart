@@ -1187,6 +1187,9 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
       ],
     ];
     final visible = entries.where((e) {
+      // 只展示当前平台真正有内容的分组：iOS 没有「安全」「增强（Android）」
+      // 的分区，若仍显示入口，点进去会是空白二级页。
+      if (!grouped.containsKey(e[0])) return false;
       if (q.isEmpty) return true;
       return e[1].toString().toLowerCase().contains(q) ||
           e[2].toString().toLowerCase().contains(q);

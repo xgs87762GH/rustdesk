@@ -8,8 +8,21 @@ import 'package:window_manager/window_manager.dart';
 import '../../common.dart';
 import '../../models/platform_model.dart';
 
+/// Width reserved on macOS for the native traffic-light buttons. The window
+/// uses [TitleBarStyle.hidden] so the red/yellow/green buttons are drawn by
+/// the system on top of the Flutter content at the top-left corner.
+const double _kMacTrafficLightsWidth = 78;
+
 /// Compact 34px desktop titlebar matching the UU prototype:
 /// brand-mini on the left, status/notification/help/more/window controls right.
+///
+/// Platform differences:
+///  * macOS keeps its native traffic lights (top-left) and native window
+///    dragging; we only reserve space for them and hide the custom window
+///    buttons, otherwise the brand overlaps the traffic lights and the window
+///    shows two sets of controls.
+///  * Windows / Linux draw their own minimize / maximize / close buttons and
+///    the empty titlebar area drags the window (double-click maximizes).
 class UuiTitleBar extends StatelessWidget {
   final String title;
   final VoidCallback? onMore;
@@ -28,36 +41,18 @@ class UuiTitleBar extends StatelessWidget {
       color: theme.titleBarBg,
       child: Row(
         children: [
-          GestureDetector(
-            onPanStart: (_) => windowManager.startDragging(),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Row(
-                children: [
-                  Container(
-                    width: 16,
-                    height: 16,
-                    decoration: BoxDecoration(
-                      color: theme.accent,
-                      borderRadius: BorderRadius.circular(5),
-                    ),
-                    alignment: Alignment.center,
-                    child: const Text('R',
-                        style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 10,
-                            fontWeight: FontWeight.w800)),
-                  ),
-                  const SizedBox(width: 7),
-                  Text(
-                    'RustDesk · $title',
-                    style: TextStyle(fontSize: 11, color: theme.muted),
-                  ),
-                ],
-              ),
+          // Leave room for the macOS traffic lights.
+          if (isMacOS) const SizedBox(width: _kMacTrafficLightsWidth),
+          _brand(theme),
+          // Draggable empty area between the brand and the right-side icons.
+          Expanded(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onPanStart: (_) => windowManager.startDragging(),
+              onDoubleTap: () => _toggleMaximize(),
+              child: const SizedBox.expand(),
             ),
           ),
-          const Spacer(),
           // Service status green dot
           Obx(() {
             final ready = stateGlobal.svcStatus.value == SvcStatus.ready;
@@ -86,23 +81,67 @@ class UuiTitleBar extends StatelessWidget {
               () => uuiToast('${translate('Help')} / ${translate('Support')}')),
           _icon(context, Icons.menu_rounded, translate('More'), onMore),
           const SizedBox(width: 4),
-          _windowButton(context, Icons.remove, translate('Minimize'),
-              () => windowManager.minimize()),
-          _windowButton(
-              context, Icons.crop_square_rounded, translate('Maximize'),
-              () async {
-            if (await windowManager.isMaximized()) {
-              await windowManager.unmaximize();
-            } else {
-              await windowManager.maximize();
-            }
-          }),
-          _windowButton(context, Icons.close_rounded, translate('Close'),
-              () => bind.mainOnMainWindowClose(),
-              danger: true),
+          // macOS uses its native traffic lights instead of custom buttons.
+          if (!isMacOS) ...[
+            _windowButton(context, Icons.remove, translate('Minimize'),
+                () => windowManager.minimize()),
+            _windowButton(
+                context, Icons.crop_square_rounded, translate('Maximize'),
+                () async {
+              if (await windowManager.isMaximized()) {
+                await windowManager.unmaximize();
+              } else {
+                await windowManager.maximize();
+              }
+            }),
+            _windowButton(context, Icons.close_rounded, translate('Close'),
+                () => bind.mainOnMainWindowClose(),
+                danger: true),
+          ],
         ],
       ),
     );
+  }
+
+  Widget _brand(UuiTheme theme) {
+    final brand = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: Row(
+        children: [
+          Container(
+            width: 16,
+            height: 16,
+            decoration: BoxDecoration(
+              color: theme.accent,
+              borderRadius: BorderRadius.circular(5),
+            ),
+            alignment: Alignment.center,
+            child: const Text('R',
+                style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800)),
+          ),
+          const SizedBox(width: 7),
+          Text(
+            'RustDesk · $title',
+            style: TextStyle(fontSize: 11, color: theme.muted),
+          ),
+        ],
+      ),
+    );
+    return GestureDetector(
+      onPanStart: (_) => windowManager.startDragging(),
+      child: brand,
+    );
+  }
+
+  Future<void> _toggleMaximize() async {
+    if (await windowManager.isMaximized()) {
+      await windowManager.unmaximize();
+    } else {
+      await windowManager.maximize();
+    }
   }
 
   Widget _icon(BuildContext context, IconData icon, String tooltip,

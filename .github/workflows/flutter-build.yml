@@ -1057,21 +1057,38 @@ jobs:
           # for easy debugging
           flutter build ipa --release --no-codesign
 
-      # - name: Upload Artifacts
-      #   # if: env.ANDROID_SIGNING_KEY != null && env.UPLOAD_ARTIFACT == 'true'
-      #   uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-      #   with:
-      #     name: rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.apk
-      #     path: flutter/build/ios/ipa/*.ipa
+      - name: Package unsigned ipa
+        shell: bash
+        run: |
+          set -euo pipefail
+          # `flutter build ipa --no-codesign` produces an archive, not an .ipa;
+          # wrap Runner.app into Payload/ so it can be re-signed and installed
+          # with a personal team (Xcode / Sideloadly / AltStore).
+          APP="$(find flutter/build/ios -maxdepth 7 -type d -name Runner.app | head -n 1)"
+          if [ -z "$APP" ] || [ ! -d "$APP" ]; then
+            echo "::error::Runner.app not found under flutter/build/ios"
+            find flutter/build/ios -maxdepth 5 -print || true
+            exit 1
+          fi
+          rm -rf /tmp/ipa-unsigned && mkdir -p /tmp/ipa-unsigned/Payload
+          cp -R "$APP" /tmp/ipa-unsigned/Payload/Runner.app
+          (cd /tmp/ipa-unsigned && zip -qry "$GITHUB_WORKSPACE/rustdesk-${VERSION}-unsigned.ipa" Payload)
+          ls -lh "rustdesk-${VERSION}-unsigned.ipa"
 
-      # - name: Publish ipa package
-      #   # if: env.ANDROID_SIGNING_KEY != null && env.UPLOAD_ARTIFACT == 'true'
-      #   uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
-      #   with:
-      #     prerelease: true
-      #     tag_name: ${{ env.TAG_NAME }}
-      #     files: |
-      #       flutter/build/ios/ipa/*.ipa
+      - name: Upload unsigned ipa Artifacts
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: rustdesk-unsigned-ios-ipa
+          path: rustdesk-${{ env.VERSION }}-unsigned.ipa
+
+      - name: Publish unsigned ipa package
+        if: env.UPLOAD_ARTIFACT == 'true' && env.PUBLISH_UPDATE_METADATA != 'true'
+        uses: softprops/action-gh-release@de2c0eb89ae2a093876385947365aca7b0e5f844 # v1
+        with:
+          prerelease: true
+          tag_name: ${{ env.TAG_NAME }}
+          files: |
+            rustdesk-${{ env.VERSION }}-unsigned.ipa
 
 
   build-for-macOS:
@@ -1320,13 +1337,39 @@ jobs:
           # Opt-in, and its macOS tests run nowhere else.
           cargo test --locked --release -p clipboard --features unix-file-copy-paste
 
-      - name: create unsigned dmg
+      - name: Re-sign macOS app (ad-hoc) and create unsigned dmg
         if: env.UPLOAD_ARTIFACT == 'true'
         run: |
+          APP="./flutter/build/macos/Build/Products/Release/RustDesk.app"
+          # Flutter's macOS build leaves nested frameworks (FlutterMacOS.framework,
+          # App.framework, ...) carrying the signature they shipped with in the
+          # Flutter SDK cache, while the app binary itself is signed with hardened
+          # runtime. macOS library validation then aborts at launch with:
+          #   Library not loaded: @rpath/FlutterMacOS.framework/Versions/A/FlutterMacOS
+          #   mapping process and mapped file (non-platform) have different Team IDs
+          # Re-sign every Mach-O bottom-up with one consistent ad-hoc identity before
+          # packaging (same effect as `codesign --force --deep --sign -`, but explicit
+          # and verified) so the DMG launches on a clean machine without re-signing.
+          xattr -cr "$APP" || true
+          bash ./.github/scripts/sign-macos-app.sh "$APP" - ./flutter/macos/Runner/Release.entitlements
+          codesign --verify --deep --strict --verbose=2 "$APP"
+          # Verify every nested framework separately and make sure the app and the
+          # Flutter framework share the same TeamIdentifier (both ad-hoc => "not set").
+          for fw in "$APP"/Contents/Frameworks/*.framework; do
+            [ -d "$fw" ] || continue
+            codesign --verify --strict --verbose=2 "$fw"
+            codesign -dv --verbose=4 "$fw" 2>&1 | grep -E '^(Identifier|TeamIdentifier|Signature|flags)=' || true
+          done
+          app_team="$(codesign -dv --verbose=4 "$APP" 2>&1 | sed -n 's/^TeamIdentifier=//p' | head -n 1)"
+          fw_team="$(codesign -dv --verbose=4 "$APP/Contents/Frameworks/FlutterMacOS.framework" 2>&1 | sed -n 's/^TeamIdentifier=//p' | head -n 1)"
+          if [ "$app_team" != "$fw_team" ]; then
+            echo "::error::TeamIdentifier mismatch: app='$app_team' FlutterMacOS='$fw_team'"
+            exit 1
+          fi
           CREATE_DMG="$(command -v create-dmg)"
           CREATE_DMG="$(readlink -f "$CREATE_DMG")"
           sed -i -e 's/MAXIMUM_UNMOUNTING_ATTEMPTS=3/MAXIMUM_UNMOUNTING_ATTEMPTS=7/' "$CREATE_DMG"
-          create-dmg --icon "RustDesk.app" 200 190 --hide-extension "RustDesk.app" --window-size 800 400 --app-drop-link 600 185 rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.dmg ./flutter/build/macos/Build/Products/Release/RustDesk.app
+          create-dmg --icon "RustDesk.app" 200 190 --hide-extension "RustDesk.app" --window-size 800 400 --app-drop-link 600 185 rustdesk-${{ env.VERSION }}-${{ matrix.job.arch }}.dmg "$APP"
 
       - name: Upload unsigned macOS app
         if: env.UPLOAD_ARTIFACT == 'true'
