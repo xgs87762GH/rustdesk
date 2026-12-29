@@ -10,6 +10,7 @@ import 'package:flutter_hbb/mobile/widgets/floating_mouse_widgets.dart';
 import 'package:flutter_hbb/mobile/widgets/gesture_help.dart';
 import 'package:flutter_hbb/mobile/uui/widgets/remote_operation_drawer.dart';
 import 'package:flutter_hbb/mobile/uui/widgets/remote_tools_bar.dart';
+import 'package:flutter_hbb/mobile/uui/widgets/remote_lock_overlay.dart';
 import 'package:flutter_hbb/models/chat_model.dart';
 import 'package:flutter_keyboard_visibility/flutter_keyboard_visibility.dart';
 import 'package:flutter_svg/svg.dart';
@@ -19,7 +20,6 @@ import 'package:provider/provider.dart';
 import '../../common.dart';
 import '../../common/widgets/overlay.dart';
 import '../../common/widgets/dialog.dart';
-import '../../common/widgets/lock_screen_banner.dart';
 import '../../common/widgets/remote_input.dart';
 import '../../models/input_model.dart';
 import '../../models/model.dart';
@@ -795,11 +795,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
               right: 10,
               child: QualityMonitor(gFFI.qualityMonitorModel),
             ),
-            Positioned(
-              top: 10,
-              left: 12,
-              right: 12,
-              child: LockScreenBanner(ffi: gFFI),
+            Positioned.fill(
+              child: UuiRemoteLockOverlay(ffi: gFFI),
             ),
             SizedBox(
               width: 0,

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_hbb/mobile/uui/navigation.dart';
 import 'package:flutter_hbb/mobile/uui/pages/uui_assist_page.dart';
 import 'package:flutter_hbb/mobile/uui/pages/uui_service_page.dart';
 import 'package:flutter_hbb/mobile/pages/settings_page.dart';
@@ -82,6 +83,10 @@ class HomePageState extends State<HomePage> {
   Widget build(BuildContext context) {
     return WillPopScope(
         onWillPop: () async {
+          if (uuiMobileBeControlled.value) {
+            uuiMobileBeControlled.value = false;
+            return false;
+          }
           if (_selectedIndex != 0) {
             setState(() {
               _selectedIndex = 0;
@@ -112,6 +117,8 @@ class HomePageState extends State<HomePage> {
               // close chat overlay when go chat page
               if (_selectedIndex != index) {
                 _selectedIndex = index;
+                // leave the service tab's 被控端 sub-page when switching tabs
+                uuiMobileBeControlled.value = false;
                 if (isChatPageCurrentTab) {
                   gFFI.chatModel.hideChatIconOverlay();
                   gFFI.chatModel.hideChatWindowOverlay();
@@ -189,7 +196,7 @@ class WebHomePage extends StatelessWidget {
       // backgroundColor: MyTheme.grayBg,
       appBar: AppBar(
         centerTitle: true,
-        title: Text("${bind.mainGetAppNameSync()} (Preview)"),
+        title: Text("${bind.mainGetAppNameSync()} ${translate('(Preview)')}"),
         actions: connectionPage.appBarActions,
       ),
       body: connectionPage,

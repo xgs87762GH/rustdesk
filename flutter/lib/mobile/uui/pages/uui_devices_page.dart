@@ -309,39 +309,85 @@ class _UuiDevicesPageState extends State<UuiDevicesPage> {
   Widget _serviceCard(BuildContext context) {
     final theme = UuiMobileTheme.of(context);
     final model = gFFI.serverModel;
-    return UuiMobileCard(
-      padding: const EdgeInsets.all(14),
-      onTap: () => uuiMobileGoTab(UuiMobileTab.service),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+    return AnimatedBuilder(
+      animation: model,
+      builder: (context, _) {
+        String statusText;
+        Color statusColor;
+        if (!model.isStart) {
+          statusText = translate('Service is not running');
+          statusColor = theme.amber;
+        } else if (model.connectStatus == 0) {
+          statusText = translate('connecting_status');
+          statusColor = theme.amber;
+        } else if (model.connectStatus == -1) {
+          statusText = translate('not_ready_status');
+          statusColor = theme.amber;
+        } else {
+          statusText = translate('Ready');
+          statusColor = theme.green;
+        }
+        final pending = model.clients
+            .where((c) => !c.authorized && !c.disconnected)
+            .length;
+        return UuiMobileCard(
+          padding: const EdgeInsets.all(14),
+          onTap: () => uuiMobileGoTab(UuiMobileTab.service),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(translate('Local service'),
-                  style: TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                      color: theme.text)),
-              const SizedBox(width: 6),
-              Text('● Ready',
-                  style: TextStyle(fontSize: 12, color: theme.green)),
-              const Spacer(),
-              Icon(Icons.chevron_right, size: 18, color: theme.muted),
+              Row(
+                children: [
+                  Text(translate('Local service'),
+                      style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: theme.text)),
+                  const SizedBox(width: 6),
+                  Container(
+                    width: 6,
+                    height: 6,
+                    decoration: BoxDecoration(
+                        color: statusColor, shape: BoxShape.circle),
+                  ),
+                  const SizedBox(width: 4),
+                  Text(statusText,
+                      style: TextStyle(fontSize: 12, color: statusColor)),
+                  if (pending > 0) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 6, vertical: 1),
+                      decoration: BoxDecoration(
+                        color: theme.accentSoft,
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text('$pending',
+                          style: TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.w600,
+                              color: theme.accent)),
+                    ),
+                  ],
+                  const Spacer(),
+                  Icon(Icons.chevron_right, size: 18, color: theme.muted),
+                ],
+              ),
+              const SizedBox(height: 6),
+              ValueListenableBuilder<TextEditingValue>(
+                valueListenable: model.serverId,
+                builder: (c, v, _) => ValueListenableBuilder<TextEditingValue>(
+                  valueListenable: model.serverPasswd,
+                  builder: (c, p, _) => Text(
+                    'ID ${v.text} · ${translate('One-time Password')} ${p.text}',
+                    style: TextStyle(fontSize: 12, color: theme.secondary),
+                  ),
+                ),
+              ),
             ],
           ),
-          const SizedBox(height: 6),
-          ValueListenableBuilder<TextEditingValue>(
-            valueListenable: model.serverId,
-            builder: (c, v, _) => ValueListenableBuilder<TextEditingValue>(
-              valueListenable: model.serverPasswd,
-              builder: (c, p, _) => Text(
-                'ID ${v.text} · ${translate('One-time Password')} ${p.text}',
-                style: TextStyle(fontSize: 12, color: theme.secondary),
-              ),
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

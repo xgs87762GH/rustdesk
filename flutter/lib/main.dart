@@ -140,6 +140,7 @@ void runMainApp(bool startService) async {
   if (startService) {
     gFFI.serverModel.startService();
   }
+  await ensureServiceStartedOnLaunch();
   await Future.wait([gFFI.abModel.loadCache(), gFFI.groupModel.loadCache()]);
   gFFI.userModel.refreshCurrentUser();
   runApp(App());
@@ -184,6 +185,13 @@ void runMobileApp() async {
   gFFI.userModel.refreshCurrentUser();
   runApp(App());
   await initUniLinks();
+  if (isAndroid) {
+    // 打开 App 默认启动被控服务（对齐 UU 远程）：清掉上次的停止标记并拉起
+    // MainService；首次会弹出系统的屏幕捕获授权框。
+    Future.delayed(const Duration(milliseconds: 600), () {
+      gFFI.serverModel.startService();
+    });
+  }
 }
 
 void runMultiWindow(

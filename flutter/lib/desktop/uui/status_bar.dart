@@ -108,23 +108,19 @@ class UuiStatusBar extends StatelessWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         backgroundColor: theme.panelBg,
-        title: Text('什么是「服务」？',
+        title: Text(translate('What is Service?'),
             style: TextStyle(
                 fontSize: 16, fontWeight: FontWeight.w700, color: theme.text)),
         content: SizedBox(
           width: 420,
           child: Text(
-            '启动服务后不需要自建服务器，对方就能看到你在线并连入。\n\n'
-            '「服务」= 本机后台被控程序，负责把本机 ID 注册到 ID 服务器并监听他人连入，安装后默认启动。\n'
-            '「未就绪 / 正在接入 RustDesk 网络」= 服务已在运行，但还没成功注册到 ID 服务器，通常是网络不通或自建服务器证书 / 配置问题；此时本机 ID 会显示「正在生成...」。\n'
-            '「自建服务器」= 可选的高级设置，指改用你自己的 ID / 中继服务器，目的是连接更快 / 更可控，不是在线的前提。\n\n'
-            '服务未运行（橙点）：本机不注册 ID，别人无法连入；但你仍可主动控制其他设备。',
+            translate('service_info_body'),
             style:
                 TextStyle(fontSize: 12.5, color: theme.secondary, height: 1.7),
           ),
         ),
         actions: [
-          UuiButton('知道了',
+          UuiButton(translate('Got it'),
               primary: true, onPressed: () => Navigator.of(ctx).pop()),
         ],
       ),

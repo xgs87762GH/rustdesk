@@ -3238,6 +3238,18 @@ Future<void> start_service(bool is_start) async {
   }
 }
 
+/// Desktop: ensure the controlled-endpoint service is running when the app
+/// opens, even if it was stopped in a previous session ("stop-service" = Y).
+/// Mobile (Android) starts the service from `runMobileApp` instead.
+Future<void> ensureServiceStartedOnLaunch() async {
+  if (!isDesktop) return;
+  try {
+    if (await mainGetBoolOption(kOptionStopService)) {
+      await start_service(true);
+    }
+  } catch (_) {}
+}
+
 Future<bool> canBeBlocked() async {
   if (isWeb) {
     // Web can only act as a controller, never as a controlled side,

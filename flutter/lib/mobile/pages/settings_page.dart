@@ -16,6 +16,7 @@ import '../../common/widgets/login.dart';
 import '../../consts.dart';
 import '../../models/model.dart';
 import '../../models/platform_model.dart';
+import '../uui/theme.dart';
 import '../widgets/deploy_dialog.dart';
 import '../../models/shortcut_model.dart';
 import 'package:flutter_hbb/common/widgets/dialogs.dart';
@@ -107,6 +108,9 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
   var _isUsingPublicServer = false;
   var _allowAskForNoteAtEndOfConnection = false;
   var _preventSleepWhileConnected = true;
+  String? _group;
+  final TextEditingController _setSearchController = TextEditingController();
+  String _setQuery = '';
 
   _SettingsState() {
     _enableAbr = option2bool(
@@ -732,8 +736,8 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
     final disabledSettings = bind.isDisableSettings();
     final hideSecuritySettings =
         bind.mainGetBuildinOption(key: kOptionHideSecuritySetting) == 'Y';
-    final settings = SettingsList(
-      sections: [
+    final allSections = <AbstractSettingsSection>[
+
         customClientSection,
         if (!bind.isDisableAccount())
           SettingsSection(
@@ -764,7 +768,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
               ),
             ],
           ),
-        SettingsSection(title: Text(translate("Settings")), tiles: [
+        SettingsSection(title: Text(translate("Network")), tiles: [
           if (!disabledSettings && !_hideNetwork && !_hideServer)
             SettingsTile(
                 title: Text(translate('ID/Relay Server')),
@@ -896,6 +900,10 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                       });
                     },
             ),
+        ]),
+        SettingsSection(
+          title: Text(translate('General')),
+          tiles: [
           SettingsTile(
               title: Text(translate('Language')),
               leading: Icon(Icons.translate),
@@ -1103,30 +1111,283 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
             )
           ],
         ),
+          ];
+    final grouped = <String, List<AbstractSettingsSection>>{};
+    final groupKeys = <String>[
+      'about',
+      if (!bind.isDisableAccount()) 'account',
+      'network',
+      'general',
+      if (isAndroid) 'display',
+      if (isAndroid) 'display',
+      if (isAndroid && !disabledSettings && !outgoingOnly && !hideSecuritySettings)
+        'security',
+      if (isAndroid && !disabledSettings && !outgoingOnly && !hideSecuritySettings)
+        'security',
+      if (!bind.isIncomingOnly()) 'display',
+      if (isAndroid && !disabledSettings && !outgoingOnly && !hideSecuritySettings)
+        'enhance',
+      'about',
+    ];
+    for (var i = 0; i < allSections.length && i < groupKeys.length; i++) {
+      grouped.putIfAbsent(groupKeys[i], () => []).add(allSections[i]);
+    }
+    if (_group == null) {
+      return _buildSettingsHub(context, grouped);
+    }
+    return _buildSettingsGroup(context, grouped);
+  }
+
+  Widget _buildSettingsHub(
+      BuildContext context, Map<String, List<AbstractSettingsSection>> grouped) {
+    final theme = UuiMobileTheme.of(context);
+    final q = _setQuery.trim().toLowerCase();
+    final entries = <List<Object>>[
+      [
+        'account',
+        translate('Account'),
+        translate('Login / sync favorites and recent sessions'),
+        Icons.person_outline_rounded
       ],
-    );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+      [
+        'general',
+        translate('General'),
+        translate('Language, theme, shortcuts, updates'),
+        Icons.tune_rounded
+      ],
+      [
+        'network',
+        translate('Network & Connection'),
+        translate('Servers, proxy, punching and P2P'),
+        Icons.lan_outlined
+      ],
+      [
+        'security',
+        translate('Security'),
+        translate('2FA, whitelist, trusted devices'),
+        Icons.shield_outlined
+      ],
+      [
+        'display',
+        translate('Display & Recording'),
+        translate('Display settings, codec, recording'),
+        Icons.desktop_windows_outlined
+      ],
+      [
+        'enhance',
+        translate('Enhancements (Android)'),
+        translate('Background service, auto start, floating window'),
+        Icons.extension_outlined
+      ],
+      [
+        'about',
+        translate('About'),
+        translate('Version, fingerprint, privacy statement'),
+        Icons.info_outline_rounded
+      ],
+    ];
+    final visible = entries.where((e) {
+      if (q.isEmpty) return true;
+      return e[1].toString().toLowerCase().contains(q) ||
+          e[2].toString().toLowerCase().contains(q);
+    }).toList();
+
+    Widget hubRow(List<Object> e) {
+      return InkWell(
+        onTap: () => setState(() => _group = e[0] as String),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
             children: [
-              Text(
-                translate('Settings'),
-                style: const TextStyle(
-                    fontSize: 20, fontWeight: FontWeight.w700),
+              Container(
+                width: 34,
+                height: 34,
+                decoration: BoxDecoration(
+                  color: theme.accentSoft,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(e[3] as IconData, size: 18, color: theme.accent),
               ),
-              const SizedBox(height: 4),
-              Text(
-                translate('Appearance, security, network and about'),
-                style: const TextStyle(fontSize: 12, color: MyTheme.darkGray),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(e[1] as String,
+                        style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: theme.text)),
+                    const SizedBox(height: 2),
+                    Text(e[2] as String,
+                        style: TextStyle(fontSize: 11.5, color: theme.muted)),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, size: 20, color: theme.muted),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+      children: [
+        Text(translate('Settings'),
+            style: TextStyle(
+                fontSize: 20, fontWeight: FontWeight.w700, color: theme.text)),
+        const SizedBox(height: 4),
+        Text(translate('Simple groups, detailed settings in sub pages'),
+            style: TextStyle(fontSize: 12, color: theme.secondary)),
+        const SizedBox(height: 12),
+        Container(
+          height: 44,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: theme.panel,
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: theme.line),
+          ),
+          child: Row(
+            children: [
+              Icon(Icons.search, size: 18, color: theme.muted),
+              const SizedBox(width: 6),
+              Expanded(
+                child: TextField(
+                  controller: _setSearchController,
+                  onChanged: (v) => setState(() => _setQuery = v),
+                  decoration: InputDecoration(
+                    hintText: translate('Search settings'),
+                    border: InputBorder.none,
+                    isDense: true,
+                  ),
+                  style: TextStyle(fontSize: 13, color: theme.text),
+                ),
               ),
             ],
           ),
         ),
-        Expanded(child: settings),
+        const SizedBox(height: 12),
+        if (!bind.isDisableAccount())
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: UuiMobileCard(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              onTap: () {
+                if (gFFI.userModel.userName.value.isEmpty) {
+                  loginDialog();
+                } else {
+                  logOutConfirmDialog();
+                }
+              },
+              child: Row(
+                children: [
+                  Container(
+                    width: 42,
+                    height: 42,
+                    decoration: BoxDecoration(
+                      color: theme.accentSoft,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(Icons.person_outline_rounded,
+                        color: theme.accent, size: 22),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Obx(() {
+                      final loggedIn = gFFI.userModel.userName.value.isNotEmpty;
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            loggedIn
+                                ? gFFI.userModel.accountLabelWithHandle
+                                : translate('Account / Local device'),
+                            style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: theme.text),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            loggedIn
+                                ? translate('Tap to log out')
+                                : translate(
+                                    'Not logged in · Tap to sync favorites and recent sessions'),
+                            style:
+                                TextStyle(fontSize: 11.5, color: theme.muted),
+                          ),
+                        ],
+                      );
+                    }),
+                  ),
+                  Icon(Icons.chevron_right_rounded,
+                      size: 20, color: theme.muted),
+                ],
+              ),
+            ),
+          ),
+        UuiMobileCard(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Column(
+            children: [
+              for (var i = 0; i < visible.length; i++) ...[
+                if (i > 0)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 60),
+                    child: Divider(height: 1, color: theme.line),
+                  ),
+                hubRow(visible[i]),
+              ],
+              if (visible.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 18),
+                  child: Text(translate('No matching settings'),
+                      style: TextStyle(fontSize: 13, color: theme.muted)),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSettingsGroup(
+      BuildContext context, Map<String, List<AbstractSettingsSection>> grouped) {
+    final theme = UuiMobileTheme.of(context);
+    final titles = <String, String>{
+      'account': translate('Account'),
+      'general': translate('General'),
+      'network': translate('Network & Connection'),
+      'security': translate('Security'),
+      'display': translate('Display & Recording'),
+      'enhance': translate('Enhancements (Android)'),
+      'about': translate('About'),
+    };
+    final sections = grouped[_group] ?? const <AbstractSettingsSection>[];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(8, 8, 16, 4),
+          child: Row(
+            children: [
+              IconButton(
+                icon: Icon(Icons.arrow_back_rounded, color: theme.text),
+                onPressed: () => setState(() => _group = null),
+              ),
+              Text(
+                titles[_group] ?? translate('Settings'),
+                style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w700,
+                    color: theme.text),
+              ),
+            ],
+          ),
+        ),
+        Expanded(child: SettingsList(sections: sections)),
       ],
     );
   }
@@ -1231,7 +1492,7 @@ void showAbout(OverlayDialogManager dialogManager) {
     return CustomAlertDialog(
       title: Text(translate('About RustDesk')),
       content: Wrap(direction: Axis.vertical, spacing: 12, children: [
-        Text('Version: $version'),
+        Text('${translate('Version')}: $version'),
         InkWell(
             onTap: () async {
               const url = 'https://rustdesk.com/';

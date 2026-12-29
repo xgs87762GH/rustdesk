@@ -13,6 +13,9 @@ import '../../consts.dart';
 import '../../models/platform_model.dart';
 import '../../models/server_model.dart';
 import '../../utils/android_documents.dart';
+import '../uui/navigation.dart';
+import '../uui/pages/uui_be_controlled_page.dart';
+import '../uui/theme.dart';
 import 'home_page.dart';
 
 class ServerPage extends StatefulWidget implements PageShape {
@@ -202,54 +205,90 @@ class _ServerPageState extends State<ServerPage> {
     checkService();
     return ChangeNotifierProvider.value(
         value: gFFI.serverModel,
-        child: Consumer<ServerModel>(
-            builder: (context, serverModel, child) => SingleChildScrollView(
-                  controller: gFFI.serverModel.controller,
-                  child: Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.start,
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                          child: Row(
+        child: ValueListenableBuilder<bool>(
+            valueListenable: uuiMobileBeControlled,
+            builder: (context, showBeControlled, _) {
+              if (showBeControlled) return const UuiBeControlledPage();
+              return Consumer<ServerModel>(
+                  builder: (context, serverModel, child) =>
+                      SingleChildScrollView(
+                        controller: gFFI.serverModel.controller,
+                        child: Center(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.start,
                             children: [
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
+                              Padding(
+                                padding:
+                                    const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                                child: Row(
                                   children: [
-                                    Text(
-                                      translate('Service'),
-                                      style: const TextStyle(
-                                        fontSize: 20,
-                                        fontWeight: FontWeight.w700,
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            translate('Service'),
+                                            style: const TextStyle(
+                                              fontSize: 20,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 4),
+                                          Text(
+                                            translate(
+                                                'Controlled endpoint status, local info and permissions'),
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                              color: MyTheme.darkGray,
+                                            ),
+                                          ),
+                                        ],
                                       ),
                                     ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      translate(
-                                          'Controlled endpoint status, local info and permissions'),
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        color: MyTheme.darkGray,
+                                    InkWell(
+                                      borderRadius: BorderRadius.circular(16),
+                                      onTap: () =>
+                                          uuiMobileBeControlled.value = true,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 10, vertical: 6),
+                                        decoration: BoxDecoration(
+                                          color: MyTheme.accent
+                                              .withOpacity(0.1),
+                                          borderRadius:
+                                              BorderRadius.circular(16),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Text(translate('Be controlled'),
+                                                style: TextStyle(
+                                                    fontSize: 12,
+                                                    fontWeight: FontWeight.w600,
+                                                    color: MyTheme.accent)),
+                                            Icon(Icons.chevron_right_rounded,
+                                                size: 16,
+                                                color: MyTheme.accent),
+                                          ],
+                                        ),
                                       ),
                                     ),
                                   ],
                                 ),
                               ),
+                              buildPresetPasswordWarningMobile(),
+                              gFFI.serverModel.isStart
+                                  ? ServerInfo()
+                                  : ServiceNotRunningNotification(),
+                              const ConnectionManager(),
+                              const PermissionChecker(),
+                              SizedBox.fromSize(size: const Size(0, 15.0)),
                             ],
                           ),
                         ),
-                        buildPresetPasswordWarningMobile(),
-                        gFFI.serverModel.isStart
-                            ? ServerInfo()
-                            : ServiceNotRunningNotification(),
-                        const ConnectionManager(),
-                        const PermissionChecker(),
-                        SizedBox.fromSize(size: const Size(0, 15.0)),
-                      ],
-                    ),
-                  ),
-                )));
+                      ));
+            }));
   }
 }
 
@@ -286,114 +325,192 @@ class ServiceNotRunningNotification extends StatelessWidget {
 
 class ServerInfo extends StatelessWidget {
   final model = gFFI.serverModel;
-  final emptyController = TextEditingController(text: "-");
 
   ServerInfo({Key? key}) : super(key: key);
 
   @override
   Widget build(BuildContext context) {
+    final theme = UuiMobileTheme.of(context);
     final serverModel = Provider.of<ServerModel>(context);
-
-    const Color colorPositive = Colors.green;
-    const Color colorNegative = Colors.red;
-    const double iconMarginRight = 15;
-    const double iconSize = 24;
-    const TextStyle textStyleHeading = TextStyle(
-        fontSize: 16.0, fontWeight: FontWeight.bold, color: Colors.grey);
-    const TextStyle textStyleValue =
-        TextStyle(fontSize: 25.0, fontWeight: FontWeight.bold);
+    final id = model.serverId.value.text;
+    final passwd = model.serverPasswd.value.text;
+    final showOneTime = serverModel.approveMode != 'click' &&
+        serverModel.verificationMethod != kUsePermanentPassword;
 
     void copyToClipboard(String value) {
       Clipboard.setData(ClipboardData(text: value));
       showToast(translate('Copied'));
     }
 
-    Widget ConnectionStateNotification() {
-      if (serverModel.connectStatus == -1) {
-        return Row(children: [
-          const Icon(Icons.warning_amber_sharp,
-                  color: colorNegative, size: iconSize)
-              .marginOnly(right: iconMarginRight),
-          Expanded(child: Text(translate('not_ready_status')))
-        ]);
-      } else if (serverModel.connectStatus == 0) {
-        return Row(children: [
-          SizedBox(width: 20, height: 20, child: CircularProgressIndicator())
-              .marginOnly(left: 4, right: iconMarginRight),
-          Expanded(child: Text(translate('connecting_status')))
-        ]);
-      } else {
-        return Row(children: [
-          const Icon(Icons.check, color: colorPositive, size: iconSize)
-              .marginOnly(right: iconMarginRight),
-          Expanded(child: Text(translate('Ready')))
-        ]);
-      }
+    // Status pill, aligned to the mobile prototype: green when registered to
+    // the ID server, amber while connecting / not ready / service stopped.
+    String statusText = translate('Ready');
+    Color statusColor = theme.green;
+    if (!serverModel.isStart) {
+      statusText = translate('Service is not running');
+      statusColor = theme.amber;
+    } else if (serverModel.connectStatus == 0) {
+      statusText = translate('connecting_status');
+      statusColor = theme.amber;
+    } else if (serverModel.connectStatus == -1) {
+      statusText = translate('not_ready_status');
+      statusColor = theme.amber;
     }
 
-    final showOneTime = serverModel.approveMode != 'click' &&
-        serverModel.verificationMethod != kUsePermanentPassword;
-    return PaddingCard(
-        title: translate('Your Device'),
+    Widget valueRow(String value, List<Widget> actions) {
+      return Row(
+        children: [
+          Expanded(
+            child: Text(
+              value,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 1,
+                color: theme.text,
+              ),
+            ),
+          ),
+          ...actions,
+        ],
+      );
+    }
+
+    Widget iconAction(IconData icon, VoidCallback onTap) {
+      return InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(6),
+          child: Icon(icon, size: 18, color: theme.secondary),
+        ),
+      );
+    }
+
+    Widget segButton(String label, bool primary, VoidCallback? onTap) {
+      return Expanded(
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: onTap,
+          child: Container(
+            height: 38,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: primary ? theme.accent : Colors.transparent,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: primary ? Colors.white : theme.text,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    final running = serverModel.isStart;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+      child: UuiMobileCard(
+        padding: const EdgeInsets.fromLTRB(16, 16, 12, 16),
         child: Column(
-          // ID
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(children: [
-              const Icon(Icons.perm_identity,
-                      color: Colors.grey, size: iconSize)
-                  .marginOnly(right: iconMarginRight),
-              Text(
-                translate('ID'),
-                style: textStyleHeading,
-              )
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    translate('Your Device'),
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w700,
+                      color: theme.text,
+                    ),
+                  ),
+                ),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: statusColor.withOpacity(0.12),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Container(
+                        width: 6,
+                        height: 6,
+                        decoration: BoxDecoration(
+                            color: statusColor, shape: BoxShape.circle),
+                      ),
+                      const SizedBox(width: 5),
+                      Text(
+                        statusText,
+                        style: TextStyle(fontSize: 11, color: statusColor),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 14),
+            Text(translate('ID'),
+                style: TextStyle(fontSize: 12, color: theme.secondary)),
+            valueRow(id, [
+              iconAction(Icons.copy_rounded, () => copyToClipboard(id.trim())),
             ]),
-            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              Text(
-                model.serverId.value.text,
-                style: textStyleValue,
-              ),
-              IconButton(
-                  visualDensity: VisualDensity.compact,
-                  icon: Icon(Icons.copy_outlined),
-                  onPressed: () {
-                    copyToClipboard(model.serverId.value.text.trim());
-                  })
-            ]).marginOnly(left: 39, bottom: 10),
-            // Password
-            Row(children: [
-              const Icon(Icons.lock_outline, color: Colors.grey, size: iconSize)
-                  .marginOnly(right: iconMarginRight),
-              Text(
-                translate('One-time Password'),
-                style: textStyleHeading,
-              )
+            const SizedBox(height: 8),
+            Text(translate('One-time Password'),
+                style: TextStyle(fontSize: 12, color: theme.secondary)),
+            valueRow(!showOneTime ? '-' : passwd, [
+              if (showOneTime)
+                iconAction(Icons.refresh_rounded,
+                    () => bind.mainUpdateTemporaryPassword()),
+              if (showOneTime)
+                iconAction(Icons.copy_rounded,
+                    () => copyToClipboard(passwd.trim())),
             ]),
-            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              Text(
-                !showOneTime ? '-' : model.serverPasswd.value.text,
-                style: textStyleValue,
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(3),
+              decoration: BoxDecoration(
+                color: theme.line.withOpacity(0.45),
+                borderRadius: BorderRadius.circular(12),
               ),
-              !showOneTime
-                  ? SizedBox.shrink()
-                  : Row(children: [
-                      IconButton(
-                          visualDensity: VisualDensity.compact,
-                          icon: const Icon(Icons.refresh),
-                          onPressed: () => bind.mainUpdateTemporaryPassword()),
-                      IconButton(
-                          visualDensity: VisualDensity.compact,
-                          icon: Icon(Icons.copy_outlined),
-                          onPressed: () {
-                            copyToClipboard(
-                                model.serverPasswd.value.text.trim());
-                          })
-                    ])
-            ]).marginOnly(left: 40, bottom: 15),
-            ConnectionStateNotification()
+              child: Row(
+                children: [
+                  segButton(
+                    translate('Start service'),
+                    !running,
+                    () {
+                      if (!running) serverModel.toggleService();
+                    },
+                  ),
+                  const SizedBox(width: 6),
+                  segButton(
+                    translate('Stop service'),
+                    running,
+                    () {
+                      if (running) serverModel.toggleService();
+                    },
+                  ),
+                ],
+              ),
+            ),
           ],
-        ));
+        ),
+      ),
+    );
   }
 }
+
 
 class PermissionChecker extends StatefulWidget {
   const PermissionChecker({Key? key}) : super(key: key);

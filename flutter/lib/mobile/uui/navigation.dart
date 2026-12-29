@@ -20,3 +20,7 @@ final ValueNotifier<UuiMobileTab> uuiMobileTab =
 /// The value is the peer id being inspected.
 final ValueNotifier<String?> uuiMobileDetailPeerId =
     ValueNotifier<String?>(null);
+
+/// True when the service tab is showing the "被控端" sub-page
+/// (待机 / 请求 / 被控中 / 后台, aligned to the mobile prototype).
+final ValueNotifier<bool> uuiMobileBeControlled = ValueNotifier<bool>(false);
