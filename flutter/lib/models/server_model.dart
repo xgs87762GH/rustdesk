@@ -40,6 +40,7 @@ class ServerModel with ChangeNotifier {
   bool _allowNumericOneTimePassword = false;
   String _approveMode = "";
   int _zeroClientLengthCounter = 0;
+  int _idPollCounter = 0;
 
   late String _emptyIdShow;
   late final IDTextEditingController _serverId;
@@ -178,6 +179,14 @@ class ServerModel with ChangeNotifier {
       }
 
       updatePasswordModel();
+
+      // Keep the local ID fresh (every 4th 500ms tick, i.e. every 2s). The ID
+      // is assigned asynchronously by the service, so polling here guarantees
+      // every page that shows [serverId] leaves the "Generating ..."
+      // placeholder even if it has no polling of its own.
+      if (_idPollCounter++ % 4 == 0) {
+        await fetchID();
+      }
     }
 
     if (!isTest) {
@@ -463,12 +472,25 @@ class ServerModel with ChangeNotifier {
     WakelockManager.disable(_wakelockKey);
   }
 
-  fetchID() async {
-    final id = await bind.mainGetMyId();
+  /// Fetches the local ID and updates [serverId].
+  ///
+  /// Returns the normalized ID, or an empty string while the ID is not ready
+  /// yet (the localized "Generating ..." placeholder is kept in that case so
+  /// the UI never shows a blank ID).
+  Future<String> fetchID() async {
+    final id = (await bind.mainGetMyId()).trim();
+    if (id.isEmpty) {
+      if (_serverId.text != _emptyIdShow) {
+        _serverId.text = _emptyIdShow;
+        notifyListeners();
+      }
+      return '';
+    }
     if (id != _serverId.id) {
       _serverId.id = id;
       notifyListeners();
     }
+    return _serverId.id;
   }
 
   changeStatue(String name, bool value) {

@@ -33,128 +33,145 @@ class UuiDeviceDetailPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = UuiMobileTheme.of(context);
-    final peer = _findPeer();
-    final name = peer == null ? peerId : uuiPeerName(peer);
-    final online = peer?.online ?? true;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-      children: [
-        Row(
+    // Listen to the peer models so rename / favorite / online status changes
+    // are reflected while this sub-page stays open.
+    return AnimatedBuilder(
+      animation: Listenable.merge([
+        gFFI.favoritePeersModel,
+        gFFI.recentPeersModel,
+        gFFI.lanPeersModel,
+        gFFI.abModel.peersModel,
+        gFFI.groupModel.peersModel,
+      ]),
+      builder: (context, _) {
+        final peer = _findPeer();
+        final name = peer == null ? peerId : uuiPeerName(peer);
+        final online = peer?.online ?? true;
+        return ListView(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
           children: [
-            IconButton(
-              onPressed: () => uuiMobileDetailPeerId.value = null,
-              icon: Icon(Icons.arrow_back_ios_new_rounded,
-                  size: 20, color: theme.text),
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints.tightFor(width: 32, height: 32),
-            ),
-            const SizedBox(width: 6),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(
-                color: online ? theme.greenSoft : theme.amberSoft,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text(translate(online ? 'Online' : 'Offline'),
-                  style: TextStyle(
-                      fontSize: 11, color: online ? theme.green : theme.amber)),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      color: theme.text)),
-            ),
-            IconButton(
-              onPressed: () => _showDeviceMenu(context, peer),
-              icon: Icon(Icons.more_horiz, color: theme.text),
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints.tightFor(width: 32, height: 32),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        UuiMobileCard(
-          padding: EdgeInsets.zero,
-          child: Column(
-            children: [
-              Material(
-                color: Colors.transparent,
-                clipBehavior: Clip.antiAlias,
-                borderRadius:
-                    const BorderRadius.vertical(top: Radius.circular(16)),
-                child: Ink(
-                  height: 128,
-                  decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [Color(0xFF2E6FF7), Color(0xFF6BA2FF)],
-                    ),
+            Row(
+              children: [
+                IconButton(
+                  onPressed: () => uuiMobileDetailPeerId.value = null,
+                  icon: Icon(Icons.arrow_back_ios_new_rounded,
+                      size: 20, color: theme.text),
+                  padding: EdgeInsets.zero,
+                  constraints:
+                      const BoxConstraints.tightFor(width: 32, height: 32),
+                ),
+                const SizedBox(width: 6),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: online ? theme.greenSoft : theme.amberSoft,
+                    borderRadius: BorderRadius.circular(10),
                   ),
-                  child: InkWell(
-                    onTap: () {
-                      if (peer != null) uuiMobileConnect(context, peer);
-                    },
-                    child: Center(
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Icon(Icons.desktop_windows_rounded,
-                              size: 28, color: Colors.white),
-                          const SizedBox(height: 6),
-                          Text('${translate('Enter remote')} ›',
-                              style: const TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w700)),
-                        ],
+                  child: Text(translate(online ? 'Online' : 'Offline'),
+                      style: TextStyle(
+                          fontSize: 11,
+                          color: online ? theme.green : theme.amber)),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w700,
+                          color: theme.text)),
+                ),
+                IconButton(
+                  onPressed: () => _showDeviceMenu(context, peer),
+                  icon: Icon(Icons.more_horiz, color: theme.text),
+                  padding: EdgeInsets.zero,
+                  constraints:
+                      const BoxConstraints.tightFor(width: 32, height: 32),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            UuiMobileCard(
+              padding: EdgeInsets.zero,
+              child: Column(
+                children: [
+                  Material(
+                    color: Colors.transparent,
+                    clipBehavior: Clip.antiAlias,
+                    borderRadius:
+                        const BorderRadius.vertical(top: Radius.circular(16)),
+                    child: Ink(
+                      height: 128,
+                      decoration: const BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [Color(0xFF2E6FF7), Color(0xFF6BA2FF)],
+                        ),
+                      ),
+                      child: InkWell(
+                        onTap: () {
+                          if (peer != null) uuiMobileConnect(context, peer);
+                        },
+                        child: Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.desktop_windows_rounded,
+                                  size: 28, color: Colors.white),
+                              const SizedBox(height: 6),
+                              Text('${translate('Enter remote')} ›',
+                                  style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700)),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   ),
+                  _quick4(context, peer),
+                ],
+              ),
+            ),
+            // The service tab (local endpoint settings) only exists on Android.
+            if (isAndroid) ...[
+              const SizedBox(height: 16),
+              UuiMobileCard(
+                onTap: () => uuiMobileGoTab(UuiMobileTab.service),
+                child: Row(
+                  children: [
+                    Icon(Icons.tune_rounded, size: 22, color: theme.secondary),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                              translate(
+                                  'Gestures · Service permissions · File scope'),
+                              style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                  color: theme.text)),
+                          const SizedBox(height: 2),
+                          Text(
+                              translate(
+                                  'Virtual keys, deployment, recording, more'),
+                              style: TextStyle(
+                                  fontSize: 11.5, color: theme.muted)),
+                        ],
+                      ),
+                    ),
+                    Icon(Icons.chevron_right, size: 18, color: theme.muted),
+                  ],
                 ),
               ),
-              _quick4(context, peer),
             ],
-          ),
-        ),
-        // The service tab (local endpoint settings) only exists on Android.
-        if (isAndroid) ...[
-          const SizedBox(height: 16),
-          UuiMobileCard(
-            onTap: () => uuiMobileGoTab(UuiMobileTab.service),
-            child: Row(
-              children: [
-                Icon(Icons.tune_rounded, size: 22, color: theme.secondary),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                          translate(
-                              'Gestures · Service permissions · File scope'),
-                          style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
-                              color: theme.text)),
-                      const SizedBox(height: 2),
-                      Text(
-                          translate(
-                              'Virtual keys, deployment, recording, more'),
-                          style:
-                              TextStyle(fontSize: 11.5, color: theme.muted)),
-                    ],
-                  ),
-                ),
-                Icon(Icons.chevron_right, size: 18, color: theme.muted),
-              ],
-            ),
-          ),
-        ],
-      ],
+          ],
+        );
+      },
     );
   }
 

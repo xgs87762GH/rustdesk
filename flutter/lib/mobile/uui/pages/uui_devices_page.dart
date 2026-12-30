@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_hbb/common/formatter/id_formatter.dart';
 import 'package:flutter_hbb/mobile/uui/navigation.dart';
 import 'package:flutter_hbb/mobile/uui/theme.dart';
 import 'package:flutter_hbb/models/peer_model.dart';
@@ -43,7 +44,10 @@ class _UuiDevicesPageState extends State<UuiDevicesPage> {
   }
 
   List<Peer> _allPeers() {
-    final localId = gFFI.serverModel.serverId.value.text.trim();
+    // [ServerModel.serverId] stores the *formatted* ID (e.g. "123 456 789"),
+    // while [Peer.id] is always whitespace-free. Normalize both sides, or the
+    // local machine never matches and shows up as one of its own devices.
+    final localId = trimID(gFFI.serverModel.serverId.text);
     final seen = <String>{};
     final out = <Peer>[];
     for (final source in [
@@ -56,7 +60,7 @@ class _UuiDevicesPageState extends State<UuiDevicesPage> {
       for (final p in source) {
         if (p.id.isEmpty || seen.contains(p.id)) continue;
         // This device is never a remote target of itself.
-        if (localId.isNotEmpty && p.id == localId) continue;
+        if (localId.isNotEmpty && trimID(p.id) == localId) continue;
         seen.add(p.id);
         out.add(p);
       }

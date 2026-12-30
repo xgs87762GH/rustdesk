@@ -1030,5 +1030,10 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Port Forward", ""),
         ("(Preview)", ""),
         ("Modifier key mapping", ""),
+        ("Unable to check for updates", ""),
+        ("Already up to date", ""),
+        ("Update available", ""),
+        ("New version", ""),
+        ("NEW", ""),
     ].iter().cloned().collect();
 }

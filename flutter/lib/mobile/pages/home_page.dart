@@ -65,6 +65,8 @@ class HomePageState extends State<HomePage> {
   void initState() {
     super.initState();
     initPages();
+    // The local ID is polled by [ServerModel] itself (see its 500ms timer), so
+    // pages only need to listen to [ServerModel.serverId].
   }
 
   void initPages() {
@@ -175,10 +177,19 @@ class HomePageState extends State<HomePage> {
             onTap: (index) => setState(() {
               // close chat overlay when go chat page
               if (_selectedIndex != index) {
+                final leavingTab =
+                    index < _pages.length && _selectedIndex < _pages.length
+                        ? _pages[_selectedIndex].tabId
+                        : null;
                 _selectedIndex = index;
                 _syncMobileTab(index);
                 // leave the service tab's 被控端 sub-page when switching tabs
                 uuiMobileBeControlled.value = false;
+                // leave the settings sub-group when switching away from it
+                if (leavingTab == UuiMobileTab.settings &&
+                    _pages[index].tabId != UuiMobileTab.settings) {
+                  uuiMobileSettingsGroup.value = null;
+                }
                 if (isChatPageCurrentTab) {
                   gFFI.chatModel.hideChatIconOverlay();
                   gFFI.chatModel.hideChatWindowOverlay();

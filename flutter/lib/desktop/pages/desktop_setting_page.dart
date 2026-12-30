@@ -310,7 +310,7 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
   void _selectTab(SettingsTabKey key) {
     final index = DesktopSettingPage.tabKeys.indexOf(key);
     if (index == -1) return;
-    if (selectedTab.value != key) {
+    if (selectedTab.value != key && controller.hasClients) {
       controller.jumpToPage(index);
     }
     selectedTab.value = key;

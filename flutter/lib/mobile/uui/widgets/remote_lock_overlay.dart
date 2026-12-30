@@ -26,12 +26,10 @@ class UuiRemoteLockOverlay extends StatefulWidget {
 class _UuiRemoteLockOverlayState extends State<UuiRemoteLockOverlay> {
   Timer? _ticker;
   DateTime _now = DateTime.now();
-  String _lang = '';
 
   @override
   void initState() {
     super.initState();
-    _lang = bind.mainGetLocalOption(key: 'lang');
     // The clock shows HH:mm but the minute can roll over at any second, so
     // tick once per second instead of every 15s.
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -66,7 +64,7 @@ class _UuiRemoteLockOverlayState extends State<UuiRemoteLockOverlay> {
   Widget _buildLock(BuildContext context) {
     final now = _now;
     final time = uuiFormatClock(now);
-    final date = uuiFormatDate(now, _lang);
+    final date = uuiFormatDate(context, now);
     return Stack(
       children: [
         Positioned.fill(

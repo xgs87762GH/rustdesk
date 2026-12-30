@@ -47,6 +47,11 @@ class _UuiSidebarState extends State<UuiSidebar> {
     if (view == UuiDesktopView.home) {
       uuiFeaturedPeerId.value = '';
     }
+    if (view == UuiDesktopView.settings) {
+      // Entering settings from the sidebar always lands on the default tab;
+      // deep links (uuiOpenSettings) set the request explicitly.
+      uuiSettingsTabRequest.value = '';
+    }
     uuiDesktopView.value = view;
     if (view == UuiDesktopView.assist) {
       uuiFocusRemoteId.value++;

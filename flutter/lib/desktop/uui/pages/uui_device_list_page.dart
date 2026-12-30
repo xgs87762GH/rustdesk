@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/common/widgets/peers_view.dart';
 import 'package:flutter_hbb/desktop/uui/actions.dart';
 import 'package:flutter_hbb/desktop/uui/navigation.dart';
@@ -32,17 +33,56 @@ class UuiDeviceListPage extends StatefulWidget {
 class _UuiDeviceListPageState extends State<UuiDeviceListPage> {
   _UuiPeerSort _sort = _UuiPeerSort.name;
 
+  /// Peer sources backing every sidebar view; listened to so the device count
+  /// in the header stays in sync with adds / removals / online changes.
+  List<ChangeNotifier> get _peerModels => [
+        gFFI.recentPeersModel,
+        gFFI.favoritePeersModel,
+        gFFI.lanPeersModel,
+        gFFI.abModel.peersModel,
+        gFFI.groupModel.peersModel,
+      ];
+
   @override
   void initState() {
     super.initState();
     uuiLocalId.addListener(_onStateChanged);
     peerSearchTextController.addListener(_onStateChanged);
+    for (final m in _peerModels) {
+      m.addListener(_onStateChanged);
+    }
+    // Sync the filter with the shared peer-view state on entry.
+    peerSearchText.value = peerSearchTextController.text;
+    final current = peerSort.value;
+    _sort = current == PeerSortType.status
+        ? _UuiPeerSort.status
+        : current == PeerSortType.remoteId
+            ? _UuiPeerSort.id
+            : _UuiPeerSort.name;
+  }
+
+  /// The reused peer views sort by the shared [peerSort] option, so mirror
+  /// the pill selection there as well (otherwise sorting only affects the
+  /// "All devices" table).
+  void _applySortToPeerViews() {
+    final v = _sort == _UuiPeerSort.status
+        ? PeerSortType.status
+        : _sort == _UuiPeerSort.id
+            ? PeerSortType.remoteId
+            : PeerSortType.remoteHost;
+    if (peerSort.value != v) {
+      peerSort.value = v;
+    }
+    bind.setLocalFlutterOption(k: kOptionPeerSorting, v: v);
   }
 
   @override
   void dispose() {
     uuiLocalId.removeListener(_onStateChanged);
     peerSearchTextController.removeListener(_onStateChanged);
+    for (final m in _peerModels) {
+      m.removeListener(_onStateChanged);
+    }
     super.dispose();
   }
 
@@ -123,6 +163,7 @@ class _UuiDeviceListPageState extends State<UuiDeviceListPage> {
     ]);
     if (picked == null || picked == _sort) return;
     setState(() => _sort = picked);
+    _applySortToPeerViews();
   }
 
   String _sortLabel() {
@@ -162,6 +203,9 @@ class _UuiDeviceListPageState extends State<UuiDeviceListPage> {
   @override
   Widget build(BuildContext context) {
     final theme = UuiTheme.of(context);
+    // Compute the filtered + sorted peer list once per build instead of once
+    // for the counter and again inside the "All devices" table.
+    final peers = _viewPeers();
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
       child: Center(
@@ -180,7 +224,7 @@ class _UuiDeviceListPageState extends State<UuiDeviceListPage> {
                             fontWeight: FontWeight.w700,
                             color: theme.text)),
                     const SizedBox(width: 8),
-                    Text('· ${_deviceCount()} ${translate('devices')}',
+                    Text('· ${peers.length} ${translate('devices')}',
                         style: TextStyle(fontSize: 11, color: theme.muted)),
                   ],
                 ),
@@ -194,6 +238,7 @@ class _UuiDeviceListPageState extends State<UuiDeviceListPage> {
                       width: 280,
                       child: TextField(
                         controller: peerSearchTextController,
+                        onChanged: (v) => peerSearchText.value = v,
                         decoration: uuiInputDecoration(
                           context,
                           hintText: translate('Search ID / name / tag'),
@@ -211,7 +256,7 @@ class _UuiDeviceListPageState extends State<UuiDeviceListPage> {
                   ],
                 ),
                 const SizedBox(height: 14),
-                Expanded(child: _buildListView()),
+                Expanded(child: _buildListView(peers)),
               ],
             ),
           ),
@@ -220,7 +265,7 @@ class _UuiDeviceListPageState extends State<UuiDeviceListPage> {
     );
   }
 
-  Widget _buildListView() {
+  Widget _buildListView(List<Peer> peers) {
     // embedded: false so the peer views own a lazy, virtualized ListView
     // (embedded: true used shrinkWrap + non-scrollable physics inside the
     // page's scroll view, building every card up front).
@@ -237,7 +282,7 @@ class _UuiDeviceListPageState extends State<UuiDeviceListPage> {
       case UuiDesktopView.accessible:
         return MyGroupPeerView(embedded: false, peerFilter: _isRemotePeer);
       case UuiDesktopView.allDevices:
-        return _allDevicesTable();
+        return _allDevicesTable(peers);
       default:
         return RecentPeersView(embedded: false, peerFilter: _isRemotePeer);
     }
@@ -299,11 +344,8 @@ class _UuiDeviceListPageState extends State<UuiDeviceListPage> {
     return result;
   }
 
-  int _deviceCount() => _viewPeers().length;
-
-  Widget _allDevicesTable() {
+  Widget _allDevicesTable(List<Peer> peers) {
     final theme = UuiTheme.of(context);
-    final peers = _allPeers();
     if (peers.isEmpty) {
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 28),

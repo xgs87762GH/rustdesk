@@ -1111,5 +1111,10 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Email", "邮箱"),
         ("Port Forward", "端口转发"),
         ("(Preview)", "（预览）"),
+        ("Unable to check for updates", "无法检查更新"),
+        ("Already up to date", "已是最新版本"),
+        ("Update available", "发现新版本"),
+        ("New version", "新版本"),
+        ("NEW", "新"),
     ].iter().cloned().collect();
 }

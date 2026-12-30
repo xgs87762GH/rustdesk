@@ -51,7 +51,6 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
   int? _activeClientId;
   bool _autoRejected = false;
   int _ticks = 0;
-  String _lang = '';
   String _keepScreenOn = 'during-controlled';
   bool _floatingEnabled = true;
 
@@ -92,7 +91,6 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
   }
 
   void _loadOptions() {
-    _lang = bind.mainGetLocalOption(key: 'lang');
     _keepScreenOn = bind.mainGetLocalOption(key: kOptionKeepScreenOn);
     _floatingEnabled =
         bind.mainGetLocalOption(key: kOptionDisableFloatingWindow) != 'Y';
@@ -919,7 +917,8 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
     ];
   }
 
-  List<Widget> _bgBody(ServerModel model, UuiMobileTheme theme) {
+  List<Widget> _bgBody(
+      BuildContext context, ServerModel model, UuiMobileTheme theme) {
     final now = _now;
     final pending = _pendingClient(model);
     final keepOn = _keepScreenOn;
@@ -952,7 +951,7 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
                         fontWeight: FontWeight.w300,
                         color: Colors.white)),
                 const SizedBox(height: 4),
-                Text(uuiFormatDate(now, _lang),
+                Text(uuiFormatDate(context, now),
                     style: TextStyle(
                         fontSize: 13,
                         color: Colors.white.withOpacity(0.85))),
@@ -1060,7 +1059,7 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
             body = _activeBody(model,
                 active ?? _previewClient(authorized: true), theme);
           } else if (state == _BeState.bg) {
-            body = _bgBody(model, theme);
+            body = _bgBody(context, model, theme);
           } else {
             body = _idleBody(model, theme);
           }

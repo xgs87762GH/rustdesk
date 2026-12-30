@@ -951,5 +951,10 @@ pub static ref T: std::collections::HashMap<&'static str, &'static str> =
         ("Not available in multi-window sessions", "多視窗工作階段下不可用"),
         ("The controlling PC has only one display", "本端只有一台螢幕"),
         ("Enabling switches the codec to AV1/VP9", "開啟後將切換到 AV1/VP9 編碼"),
+        ("Unable to check for updates", "無法檢查更新"),
+        ("Already up to date", "已是最新版本"),
+        ("Update available", "發現新版本"),
+        ("New version", "新版本"),
+        ("NEW", "新"),
     ].iter().cloned().collect();
 }
