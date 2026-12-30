@@ -130,6 +130,15 @@ class _DesktopTabPageState extends State<DesktopTabPage> with WindowListener {
   }
 
   @override
+  void onWindowRestore() {
+    // macOS emits "restore" when a minimized window is deminiaturized (Dock
+    // click, reopen, windowOnTop). Clear the flag so windowOnTop(null) does
+    // not try to restore an already visible window again.
+    stateGlobal.setMinimized(false);
+    super.onWindowRestore();
+  }
+
+  @override
   void onWindowMaximize() {
     stateGlobal.setMinimized(false);
     stateGlobal.setMaximized(true);
