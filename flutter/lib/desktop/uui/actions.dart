@@ -1,9 +1,38 @@
 import 'package:flutter/material.dart';
+import 'package:window_manager/window_manager.dart';
 
 import '../../common.dart';
 import '../../models/platform_model.dart';
+import '../../utils/multi_window_manager.dart';
+import '../../utils/platform_channel.dart';
 import 'theme.dart';
 import 'widgets/local_info.dart';
+
+/// Quits the app the same way the legacy quit path does: close every sub
+/// window first, then let the main window close for real (main.dart sets
+/// `preventClose` to handle the close button as "hide to background"), and on
+/// macOS terminate the NSApplication because closing the last window does not
+/// quit a macOS app.
+Future<void> uuiExitApp() async {
+  try {
+    await rustDeskWinManager.closeAllSubWindows();
+  } catch (e) {
+    debugPrint('closeAllSubWindows failed: $e');
+  }
+  try {
+    await saveWindowPosition(WindowType.Main, flush: true);
+  } catch (e) {
+    debugPrint('saveWindowPosition failed: $e');
+  }
+  await windowManager.setPreventClose(false);
+  await windowManager.close();
+  if (isMacOS) {
+    // See onActiveWindowChanged() in common.dart: `terminate()` right after
+    // `close()` may be dropped by the engine, so keep firing it periodically.
+    periodic_immediate(
+        const Duration(milliseconds: 30), RdPlatformChannel.instance.terminate);
+  }
+}
 
 /// Connects to [id] from any desktop UU-styled surface using the shared FFI
 /// connection pipeline (opens the proper session window/tab for each mode).
@@ -154,7 +183,7 @@ Future<void> uuiShowMainMore(BuildContext context, Offset anchor) async {
       uuiOpenSettings();
       break;
     case 'exit':
-      bind.mainOnMainWindowClose();
+      await uuiExitApp();
       break;
   }
 }

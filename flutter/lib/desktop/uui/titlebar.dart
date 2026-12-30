@@ -6,7 +6,6 @@ import 'package:get/get.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../../common.dart';
-import '../../models/platform_model.dart';
 
 /// Width reserved on macOS for the native traffic-light buttons. The window
 /// uses [TitleBarStyle.hidden] so the red/yellow/green buttons are drawn by
@@ -95,7 +94,7 @@ class UuiTitleBar extends StatelessWidget {
               }
             }),
             _windowButton(context, Icons.close_rounded, translate('Close'),
-                () => bind.mainOnMainWindowClose(),
+                () => windowManager.close(),
                 danger: true),
           ],
         ],
