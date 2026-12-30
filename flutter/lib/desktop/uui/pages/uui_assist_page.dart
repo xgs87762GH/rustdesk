@@ -8,7 +8,6 @@ import 'package:flutter_hbb/models/state_model.dart';
 import 'package:get/get.dart';
 
 import '../../../common.dart';
-import '../../../models/platform_model.dart';
 
 /// "开始协助" sidebar view: quick connect + local ID/password merged into a
 /// single card, matching the prototype. Reachable directly from the desktop
@@ -125,14 +124,12 @@ class _UuiAssistPageState extends State<UuiAssistPage> {
                     UuiButton(translate('Connect'),
                         primary: true, onPressed: _connect),
                     const SizedBox(width: 10),
-                    UuiButton('${translate('More')} ▾', onPressed: () {
-                      final box = context.findRenderObject() as RenderBox?;
-                      final anchor = box?.localToGlobal(
-                              Offset(box.size.width - 110, 190)) ??
-                          Offset.zero;
-                      uuiShowQuickConnectMore(
-                          context, anchor, _idController.text);
-                    }),
+                    Builder(
+                      builder: (btnCtx) => UuiButton(
+                          '${translate('More')} ▾',
+                          onPressed: () => uuiShowQuickConnectMore(
+                              btnCtx, _idController.text)),
+                    ),
                   ],
                 ),
                 _divider(theme),
@@ -141,10 +138,11 @@ class _UuiAssistPageState extends State<UuiAssistPage> {
                   runSpacing: 8,
                   children: [
                     UuiPill(translate('Set permanent password'),
-                        onTap: uuiOpenSettings),
-                    UuiPill(translate('Change ID'), onTap: uuiOpenSettings),
+                        onTap: () => uuiOpenSettings(tab: 'Safety')),
+                    UuiPill(translate('Change ID'),
+                        onTap: () => uuiOpenSettings(tab: 'General')),
                     UuiPill(translate('Permissions & whitelist'),
-                        onTap: uuiOpenSettings),
+                        onTap: () => uuiOpenSettings(tab: 'Safety')),
                     Obx(() {
                       final running = !svcStopped.value;
                       return UuiPill(
@@ -152,11 +150,9 @@ class _UuiAssistPageState extends State<UuiAssistPage> {
                             ? translate('Stop service')
                             : translate('Start service'),
                         onTap: () async {
-                          if (running) {
-                            bind.mainStopService();
-                          } else {
-                            await start_service(true);
-                          }
+                          // Routes to the per-platform implementation:
+                          // `mainStopService` is Android-only.
+                          await start_service(!running);
                         },
                       );
                     }),

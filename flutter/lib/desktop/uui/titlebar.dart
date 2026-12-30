@@ -3,6 +3,7 @@ import 'package:flutter_hbb/desktop/uui/navigation.dart';
 import 'package:flutter_hbb/desktop/uui/theme.dart';
 import 'package:flutter_hbb/models/state_model.dart';
 import 'package:get/get.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../../common.dart';
@@ -13,7 +14,8 @@ import '../../common.dart';
 const double _kMacTrafficLightsWidth = 78;
 
 /// Compact 34px desktop titlebar matching the UU prototype:
-/// brand-mini on the left, status/notification/help/more/window controls right.
+/// brand-mini on the left, service status / help / more / window controls on
+/// the right.
 ///
 /// Platform differences:
 ///  * macOS keeps its native traffic lights (top-left) and native window
@@ -22,9 +24,12 @@ const double _kMacTrafficLightsWidth = 78;
 ///    shows two sets of controls.
 ///  * Windows / Linux draw their own minimize / maximize / close buttons and
 ///    the empty titlebar area drags the window (double-click maximizes).
+///  * Windows 7 compatible mode keeps the native titlebar
+///    (`TitleBarStyle.normal` in `getHiddenTitleBarWindowOptions`), so the
+///    custom bar is omitted entirely to avoid a double titlebar.
 class UuiTitleBar extends StatelessWidget {
   final String title;
-  final VoidCallback? onMore;
+  final void Function(BuildContext anchorContext)? onMore;
 
   const UuiTitleBar({
     Key? key,
@@ -34,6 +39,9 @@ class UuiTitleBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (kUseCompatibleUiMode) {
+      return const SizedBox.shrink();
+    }
     final theme = UuiTheme.of(context);
     return Container(
       height: 34,
@@ -48,6 +56,7 @@ class UuiTitleBar extends StatelessWidget {
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onPanStart: (_) => windowManager.startDragging(),
+              onPanUpdate: (_) => windowManager.startDragging(),
               onDoubleTap: () => _toggleMaximize(),
               child: const SizedBox.expand(),
             ),
@@ -71,14 +80,15 @@ class UuiTitleBar extends StatelessWidget {
               ),
             );
           }),
-          _icon(
-              context,
-              Icons.notifications_none_rounded,
-              translate('Notifications'),
-              () => uuiToast(translate('No new notifications'))),
           _icon(context, Icons.headset_mic_outlined, translate('Help'),
-              () => uuiToast('${translate('Help')} / ${translate('Support')}')),
-          _icon(context, Icons.menu_rounded, translate('More'), onMore),
+              () => _openHelp()),
+          if (onMore != null)
+            Builder(
+              builder: (btnCtx) => _icon(btnCtx, Icons.menu_rounded,
+                  translate('More'), () => onMore?.call(btnCtx)),
+            )
+          else
+            _icon(context, Icons.menu_rounded, translate('More'), null),
           const SizedBox(width: 4),
           // macOS uses its native traffic lights instead of custom buttons.
           if (!isMacOS) ...[
@@ -130,9 +140,18 @@ class UuiTitleBar extends StatelessWidget {
       ),
     );
     return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onPanStart: (_) => windowManager.startDragging(),
+      onPanUpdate: (_) => windowManager.startDragging(),
+      onDoubleTap: () => _toggleMaximize(),
       child: brand,
     );
+  }
+
+  Future<void> _openHelp() async {
+    final ok = await launchUrl(Uri.parse('https://rustdesk.com/docs/'),
+        mode: LaunchMode.externalApplication);
+    if (!ok) uuiToast(translate('Failed'));
   }
 
   Future<void> _toggleMaximize() async {
@@ -146,12 +165,15 @@ class UuiTitleBar extends StatelessWidget {
   Widget _icon(BuildContext context, IconData icon, String tooltip,
       VoidCallback? onTap) {
     final theme = UuiTheme.of(context);
-    return InkWell(
-      onTap: onTap,
-      hoverColor: theme.hover,
-      child: Padding(
-        padding: const EdgeInsets.all(5),
-        child: Icon(icon, size: 14, color: theme.secondary),
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        hoverColor: theme.hover,
+        child: Padding(
+          padding: const EdgeInsets.all(5),
+          child: Icon(icon, size: 14, color: theme.secondary),
+        ),
       ),
     );
   }
@@ -160,14 +182,17 @@ class UuiTitleBar extends StatelessWidget {
       BuildContext context, IconData icon, String tooltip, VoidCallback onTap,
       {bool danger = false}) {
     final theme = UuiTheme.of(context);
-    return InkWell(
-      onTap: onTap,
-      hoverColor: danger ? theme.red : theme.hover,
-      child: SizedBox(
-        width: 28,
-        height: 26,
-        child:
-            Icon(icon, size: 14, color: danger ? theme.muted : theme.secondary),
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        hoverColor: danger ? theme.red : theme.hover,
+        child: SizedBox(
+          width: 28,
+          height: 26,
+          child: Icon(icon,
+              size: 14, color: danger ? theme.muted : theme.secondary),
+        ),
       ),
     );
   }

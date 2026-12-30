@@ -4,11 +4,12 @@ import 'package:flutter_hbb/mobile/uui/theme.dart';
 import 'package:flutter_hbb/models/peer_model.dart';
 
 import '../../../common.dart';
+import '../../../common/widgets/dialog.dart';
 import '../../../models/platform_model.dart';
 import 'uui_devices_page.dart';
 
 /// Mobile "设备详情" sub-page, aligned to the UU mobile prototype:
-/// hero wall + 4 quick actions + quick launch + gestures/service row.
+/// hero wall + quick actions + service row.
 class UuiDeviceDetailPage extends StatelessWidget {
   final String peerId;
 
@@ -81,32 +82,37 @@ class UuiDeviceDetailPage extends StatelessWidget {
           padding: EdgeInsets.zero,
           child: Column(
             children: [
-              InkWell(
-                onTap: () {
-                  if (peer != null) uuiMobileConnect(context, peer);
-                },
-                child: Container(
+              Material(
+                color: Colors.transparent,
+                clipBehavior: Clip.antiAlias,
+                borderRadius:
+                    const BorderRadius.vertical(top: Radius.circular(16)),
+                child: Ink(
                   height: 128,
                   decoration: const BoxDecoration(
                     gradient: LinearGradient(
                       colors: [Color(0xFF2E6FF7), Color(0xFF6BA2FF)],
                     ),
-                    borderRadius:
-                        BorderRadius.vertical(top: Radius.circular(16)),
                   ),
-                  alignment: Alignment.center,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.desktop_windows_rounded,
-                          size: 28, color: Colors.white),
-                      const SizedBox(height: 6),
-                      Text('${translate('Enter remote')} ›',
-                          style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w700)),
-                    ],
+                  child: InkWell(
+                    onTap: () {
+                      if (peer != null) uuiMobileConnect(context, peer);
+                    },
+                    child: Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.desktop_windows_rounded,
+                              size: 28, color: Colors.white),
+                          const SizedBox(height: 6),
+                          Text('${translate('Enter remote')} ›',
+                              style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 15,
+                                  fontWeight: FontWeight.w700)),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -114,69 +120,47 @@ class UuiDeviceDetailPage extends StatelessWidget {
             ],
           ),
         ),
-        const SizedBox(height: 16),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(translate('Quick launch'),
-                style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: theme.text)),
-            Text(translate('One-click launch for remote apps'),
-                style: TextStyle(fontSize: 11, color: theme.muted)),
-          ],
-        ),
-        const SizedBox(height: 10),
-        UuiMobileCard(
-          onTap: () => _showQuickLaunchApps(context),
-          child: Row(
-            children: [
-              Icon(Icons.add_circle_outline, size: 24, color: theme.accent),
-              const SizedBox(width: 10),
-              Text(translate('Add app'),
-                  style: TextStyle(fontSize: 14, color: theme.text)),
-              const Spacer(),
-              Icon(Icons.chevron_right, size: 18, color: theme.muted),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        UuiMobileCard(
-          onTap: () => uuiMobileGoTab(UuiMobileTab.service),
-          child: Row(
-            children: [
-              Icon(Icons.tune_rounded, size: 22, color: theme.secondary),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                        translate(
-                            'Gestures · Service permissions · File scope'),
-                        style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: theme.text)),
-                    const SizedBox(height: 2),
-                    Text(translate('Virtual keys, deployment, recording, more'),
-                        style: TextStyle(fontSize: 11.5, color: theme.muted)),
-                  ],
+        // The service tab (local endpoint settings) only exists on Android.
+        if (isAndroid) ...[
+          const SizedBox(height: 16),
+          UuiMobileCard(
+            onTap: () => uuiMobileGoTab(UuiMobileTab.service),
+            child: Row(
+              children: [
+                Icon(Icons.tune_rounded, size: 22, color: theme.secondary),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                          translate(
+                              'Gestures · Service permissions · File scope'),
+                          style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: theme.text)),
+                      const SizedBox(height: 2),
+                      Text(
+                          translate(
+                              'Virtual keys, deployment, recording, more'),
+                          style:
+                              TextStyle(fontSize: 11.5, color: theme.muted)),
+                    ],
+                  ),
                 ),
-              ),
-              Icon(Icons.chevron_right, size: 18, color: theme.muted),
-            ],
+                Icon(Icons.chevron_right, size: 18, color: theme.muted),
+              ],
+            ),
           ),
-        ),
+        ],
       ],
     );
   }
 
   Widget _quick4(BuildContext context, Peer? peer) {
     final theme = UuiMobileTheme.of(context);
-    Widget tile(IconData icon, String label, VoidCallback onTap,
-        {String? badge}) {
+    Widget tile(IconData icon, String label, VoidCallback onTap) {
       return Expanded(
         child: InkWell(
           onTap: onTap,
@@ -185,29 +169,7 @@ class UuiDeviceDetailPage extends StatelessWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Stack(
-                  children: [
-                    Icon(icon, size: 22, color: theme.secondary),
-                    if (badge != null)
-                      Positioned(
-                        right: -12,
-                        top: -4,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 3, vertical: 1),
-                          decoration: BoxDecoration(
-                            color: theme.amberSoft,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: Text(badge,
-                              style: TextStyle(
-                                  fontSize: 8,
-                                  color: theme.amber,
-                                  fontWeight: FontWeight.w700)),
-                        ),
-                      ),
-                  ],
-                ),
+                Icon(icon, size: 22, color: theme.secondary),
                 const SizedBox(height: 5),
                 Text(label,
                     style: TextStyle(fontSize: 11, color: theme.secondary)),
@@ -232,9 +194,6 @@ class UuiDeviceDetailPage extends StatelessWidget {
               uuiMobileConnect(context, peer, isFileTransfer: true);
             }
           }),
-          tile(Icons.visibility_outlined, translate('View only'),
-              () => uuiMobileToast(translate('View only')),
-              badge: translate('Free')),
           tile(Icons.terminal_outlined, translate('Terminal'), () {
             if (peer != null) {
               uuiMobileConnect(context, peer, isTerminal: true);
@@ -254,10 +213,6 @@ class UuiDeviceDetailPage extends StatelessWidget {
       options: [
         UuiMobileOption(translate('Rename'),
             icon: Icons.edit_outlined, value: 'rename'),
-        UuiMobileOption(translate('Edit tags'),
-            icon: Icons.label_outlined, value: 'tags'),
-        UuiMobileOption(translate('Edit note'),
-            icon: Icons.notes_outlined, value: 'note'),
         UuiMobileOption(translate('Favorite'),
             icon: Icons.bookmark_outlined, value: 'fav'),
         UuiMobileOption(translate('WOL'),
@@ -270,43 +225,75 @@ class UuiDeviceDetailPage extends StatelessWidget {
     ).then((picked) async {
       if (picked == null || peer == null) return;
       switch (picked) {
+        case 'rename':
+          _renamePeer(peer);
+          break;
         case 'wol':
           bind.mainWol(id: peer.id);
-          uuiMobileToast(translate('WOL'));
+          uuiMobileToast(translate('Successful'));
           break;
         case 'relay':
           connect(context, peer.id, forceRelay: true);
           break;
         case 'fav':
           final favs = (await bind.mainGetFav()).toList();
-          if (!favs.contains(peer.id)) {
+          if (favs.remove(peer.id)) {
+            await bind.mainStoreFav(favs: favs);
+            bind.mainLoadFavPeers();
+          } else {
             favs.add(peer.id);
             await bind.mainStoreFav(favs: favs);
+            bind.mainLoadFavPeers();
           }
-          uuiMobileToast(translate('Favorite'));
+          uuiMobileToast(translate('Successful'));
           break;
-        default:
-          uuiMobileToast(translate('Device actions'));
+        case 'delete':
+          await _deletePeer(context, peer);
           break;
       }
     });
   }
 
-  void _showQuickLaunchApps(BuildContext context) {
-    uuiMobileOptionSheet<String>(
-      context,
-      title: translate('Select app'),
-      note: translate(
-          'Using this feature requires connecting to the controlled device to get apps. RustDesk only uploads and syncs information about added apps.'),
-      options: const [
-        UuiMobileOption('微信', value: '微信'),
-        UuiMobileOption('Chrome', value: 'Chrome'),
-        UuiMobileOption('Visual Studio Code', value: 'VS Code'),
-        UuiMobileOption('企业微信', value: '企业微信'),
-      ],
-    ).then((picked) {
-      if (picked != null)
-        uuiMobileToast('${translate('Quick launch')} · $picked');
-    });
+  void _renamePeer(Peer peer) {
+    final current = peer.alias.trim();
+    renameDialog(
+      oldName: current.isEmpty ? uuiPeerName(peer) : current,
+      onSubmit: (newName) async {
+        await bind.mainSetPeerAlias(id: peer.id, alias: newName);
+        bind.mainLoadFavPeers();
+        bind.mainLoadRecentPeers();
+        uuiMobileToast(translate('Successful'));
+      },
+    );
+  }
+
+  Future<void> _deletePeer(BuildContext context, Peer peer) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(translate('Delete')),
+        content: Text('${translate('Delete')} ${peer.id} ?'),
+        actions: [
+          TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: Text(translate('Cancel'))),
+          TextButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: Text(translate('Delete'))),
+        ],
+      ),
+    );
+    if (ok != true || !context.mounted) return;
+    final favs = (await bind.mainGetFav()).toList();
+    if (favs.remove(peer.id)) {
+      await bind.mainStoreFav(favs: favs);
+      bind.mainLoadFavPeers();
+    }
+    await bind.mainRemovePeer(id: peer.id);
+    bind.mainLoadRecentPeers();
+    if (context.mounted) {
+      uuiMobileDetailPeerId.value = null;
+      uuiMobileToast(translate('Successful'));
+    }
   }
 }

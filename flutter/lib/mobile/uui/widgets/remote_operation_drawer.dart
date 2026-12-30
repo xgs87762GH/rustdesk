@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/shared_state.dart';
@@ -7,10 +9,10 @@ import 'package:flutter_hbb/models/model.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:get/get.dart';
 
-enum _OpPanel { op, display, security, peripheral, more, keymap }
+enum _OpPanel { op, display, security, peripheral, more }
 
 /// Right-side "操作" drawer matching the prototype's remote screen:
-/// top-level panel with 启用按键映射 / 屏幕触控·鼠标指针 / 显示鼠标按键 and
+/// top-level panel with 屏幕触控·鼠标指针 / 显示鼠标按键 and
 /// 显示 / 安全 / 外设 / 更多 sub-panels. Scrolls with a visible scrollbar.
 class RemoteOperationDrawer extends StatefulWidget {
   const RemoteOperationDrawer({
@@ -41,18 +43,9 @@ class RemoteOperationDrawer extends StatefulWidget {
 }
 
 class _RemoteOperationDrawerState extends State<RemoteOperationDrawer> {
-  static const _rmMaps = <List<dynamic>>[
-    ['W / A / S / D', '方向键', true],
-    ['空格', '空格 / 跳跃', true],
-    ['Shift', '加速', false],
-    ['Ctrl', '下蹲', false],
-  ];
-
   _OpPanel _panel = _OpPanel.op;
-  bool _keyMap = false;
   bool _recording = false;
   final _scrollController = ScrollController();
-  final List<bool> _mapEnabled = [true, true, false, false];
 
   bool _loaded = false;
   List<TRadioMenu<String>> _viewStyleRadios = [];
@@ -95,11 +88,9 @@ class _RemoteOperationDrawerState extends State<RemoteOperationDrawer> {
         _viewStyleRadios = vs;
         _imageQualityRadios = iq;
         _codecRadios = cc;
-        _viewStyleValue.value =
-            vs.isNotEmpty ? (vs.first.groupValue ?? '') : '';
-        _imageQualityValue.value =
-            iq.isNotEmpty ? (iq.first.groupValue ?? '') : '';
-        _codecValue.value = cc.isNotEmpty ? (cc.first.groupValue ?? '') : '';
+        _viewStyleValue.value = vs.isNotEmpty ? vs.first.groupValue : '';
+        _imageQualityValue.value = iq.isNotEmpty ? iq.first.groupValue : '';
+        _codecValue.value = cc.isNotEmpty ? cc.first.groupValue : '';
         _cursorToggles = cur;
         _cursorValues = cur.map((e) => e.value.obs).toList();
         _displayToggles = disp;
@@ -127,8 +118,12 @@ class _RemoteOperationDrawerState extends State<RemoteOperationDrawer> {
 
   @override
   Widget build(BuildContext context) {
+    // Keep the drawer usable on narrow phones instead of covering the whole
+    // canvas (300dp on a 360dp screen is 83%).
+    final width = math.min(
+        RemoteOperationDrawer.width, MediaQuery.of(context).size.width * 0.82);
     return Container(
-      width: RemoteOperationDrawer.width,
+      width: width,
       color: const Color(0xE61B1D22),
       child: Column(
         children: [
@@ -161,8 +156,6 @@ class _RemoteOperationDrawerState extends State<RemoteOperationDrawer> {
         return translate('Peripheral');
       case _OpPanel.more:
         return translate('More');
-      case _OpPanel.keymap:
-        return translate('Keymap');
     }
   }
 
@@ -211,8 +204,6 @@ class _RemoteOperationDrawerState extends State<RemoteOperationDrawer> {
         return _buildPeripheralPanel();
       case _OpPanel.more:
         return _buildMorePanel();
-      case _OpPanel.keymap:
-        return _buildKeymapPanel();
     }
   }
 
@@ -222,20 +213,6 @@ class _RemoteOperationDrawerState extends State<RemoteOperationDrawer> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _row(
-          leading: const Icon(Icons.keyboard_alt_outlined,
-              color: Colors.white70, size: 20),
-          label: translate('Enable key mapping'),
-          trailing: _toggle(_keyMap, (v) {
-            setState(() => _keyMap = v);
-            if (v) _openPanel(_OpPanel.keymap);
-          }),
-          onTap: () {
-            setState(() => _keyMap = !_keyMap);
-            if (_keyMap) _openPanel(_OpPanel.keymap);
-          },
-        ),
-        const SizedBox(height: 10),
         _card(
           children: [
             _segmented(
@@ -364,9 +341,7 @@ class _RemoteOperationDrawerState extends State<RemoteOperationDrawer> {
           return _card(
             children: privacyModeList
                 .map((e) => _row(
-                      label: e.child is Text
-                          ? (e.child as Text).data ?? translate('Privacy mode')
-                          : translate('Privacy mode'),
+                      title: e.child,
                       trailing: _switchToggle(e),
                     ))
                 .toList(),
@@ -415,17 +390,9 @@ class _RemoteOperationDrawerState extends State<RemoteOperationDrawer> {
           padding: EdgeInsets.zero,
           children: [
             _linkRow(
-                const Icon(Icons.folder_open, color: Colors.white70, size: 20),
-                translate('File transfer'),
-                widget.onActions),
-            _linkRow(
-                const Icon(Icons.terminal, color: Colors.white70, size: 20),
-                translate('Remote terminal'),
-                widget.onActions),
-            _linkRow(
-                const Icon(Icons.videocam_outlined,
+                const Icon(Icons.apps_rounded,
                     color: Colors.white70, size: 20),
-                translate('View camera'),
+                translate('More'),
                 widget.onActions),
             _linkRow(
                 const Icon(Icons.chat_bubble_outline,
@@ -481,43 +448,6 @@ class _RemoteOperationDrawerState extends State<RemoteOperationDrawer> {
     );
   }
 
-  // ---------------- 按键映射 ----------------
-
-  Widget _buildKeymapPanel() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: 8),
-          child: Text(
-            translate(
-                'When enabled, in mouse pointer mode: double-tap = left click, long-press = right click; mappings below are sent to the remote.'),
-            style: const TextStyle(
-                color: Color(0xFF9AA2AE), fontSize: 11, height: 1.5),
-          ),
-        ),
-        _card(
-          children: _rmMaps.asMap().entries.map((e) {
-            return _row(
-              label: '${e.value[0]}  →  ${e.value[1]}',
-              trailing: _toggle(_mapEnabled[e.key],
-                  (v) => setState(() => _mapEnabled[e.key] = v)),
-              onTap: () =>
-                  setState(() => _mapEnabled[e.key] = !_mapEnabled[e.key]),
-            );
-          }).toList(),
-        ),
-        _card(
-          padding: EdgeInsets.zero,
-          children: [
-            _linkRow(const Icon(Icons.add, color: Colors.white70, size: 20),
-                translate('Add key mapping'), () {}),
-          ],
-        ),
-      ],
-    );
-  }
-
   // ---------------- shared widgets ----------------
 
   Widget _card({required List<Widget> children, EdgeInsetsGeometry? padding}) {
@@ -549,7 +479,8 @@ class _RemoteOperationDrawerState extends State<RemoteOperationDrawer> {
 
   Widget _row({
     Widget? leading,
-    required String label,
+    String? label,
+    Widget? title,
     Widget? trailing,
     VoidCallback? onTap,
   }) {
@@ -562,10 +493,11 @@ class _RemoteOperationDrawerState extends State<RemoteOperationDrawer> {
             const SizedBox(width: 8),
           ],
           Expanded(
-            child: Text(
-              label,
-              style: const TextStyle(color: Colors.white, fontSize: 13),
-            ),
+            child: title ??
+                Text(
+                  label ?? '',
+                  style: const TextStyle(color: Colors.white, fontSize: 13),
+                ),
           ),
           if (trailing != null) trailing,
         ],

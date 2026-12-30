@@ -16,6 +16,7 @@ import '../../common/widgets/login.dart';
 import '../../consts.dart';
 import '../../models/model.dart';
 import '../../models/platform_model.dart';
+import '../uui/navigation.dart';
 import '../uui/theme.dart';
 import '../widgets/deploy_dialog.dart';
 import '../../models/shortcut_model.dart';
@@ -33,6 +34,9 @@ class SettingsPage extends StatefulWidget implements PageShape {
 
   @override
   final appBarActions = bind.isDisableSettings() ? [] : [ScanButton()];
+
+  @override
+  UuiMobileTab? get tabId => UuiMobileTab.settings;
 
   @override
   State<SettingsPage> createState() => _SettingsState();
@@ -108,7 +112,6 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
   var _isUsingPublicServer = false;
   var _allowAskForNoteAtEndOfConnection = false;
   var _preventSleepWhileConnected = true;
-  String? _group;
   final TextEditingController _setSearchController = TextEditingController();
   String _setQuery = '';
 
@@ -736,10 +739,10 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
     final disabledSettings = bind.isDisableSettings();
     final hideSecuritySettings =
         bind.mainGetBuildinOption(key: kOptionHideSecuritySetting) == 'Y';
-    final allSections = <AbstractSettingsSection>[
-
-        customClientSection,
+    final sections = <(String, AbstractSettingsSection)>[
+        ('about', customClientSection),
         if (!bind.isDisableAccount())
+          ('account',
           SettingsSection(
             title: Text(translate('Account')),
             tiles: [
@@ -767,8 +770,8 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                 },
               ),
             ],
-          ),
-        SettingsSection(title: Text(translate("Network")), tiles: [
+          )),
+        ('network', SettingsSection(title: Text(translate("Network")), tiles: [
           if (!disabledSettings && !_hideNetwork && !_hideServer)
             SettingsTile(
                 title: Text(translate('ID/Relay Server')),
@@ -900,8 +903,8 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                       });
                     },
             ),
-        ]),
-        SettingsSection(
+        ])),
+        ('general', SettingsSection(
           title: Text(translate('General')),
           tiles: [
           SettingsTile(
@@ -971,8 +974,9 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                 });
               },
             ),
-        ]),
+        ])),
         if (isAndroid)
+          ('display',
           SettingsSection(title: Text(translate('Hardware Codec')), tiles: [
             SettingsTile.switchTile(
               title: Text(translate('Enable hardware codec')),
@@ -988,8 +992,9 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                       });
                     },
             ),
-          ]),
+          ])),
         if (isAndroid)
+          ('display',
           SettingsSection(
             title: Text(translate("Recording")),
             tiles: [
@@ -1040,30 +1045,27 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                 description: Text(bind.mainVideoSaveDirectory(root: false)),
               ),
             ],
-          ),
+          )),
         if (isAndroid &&
             !disabledSettings &&
             !outgoingOnly &&
-            !hideSecuritySettings)
-          SettingsSection(title: Text('2FA'), tiles: tfaTiles),
-        if (isAndroid &&
-            !disabledSettings &&
-            !outgoingOnly &&
-            !hideSecuritySettings)
-          SettingsSection(
+            !hideSecuritySettings) ...[
+          ('security', SettingsSection(title: Text('2FA'), tiles: tfaTiles)),
+          ('security', SettingsSection(
             title: Text(translate("Share screen")),
             tiles: shareScreenTiles,
-          ),
-        if (!bind.isIncomingOnly()) defaultDisplaySection(),
+          )),
+        ],
+        if (!bind.isIncomingOnly()) ('display', defaultDisplaySection()),
         if (isAndroid &&
             !disabledSettings &&
             !outgoingOnly &&
             !hideSecuritySettings)
-          SettingsSection(
+          ('enhance', SettingsSection(
             title: Text(translate("Enhancements")),
             tiles: enhancementsTiles,
-          ),
-        SettingsSection(
+          )),
+        ('about', SettingsSection(
           title: Text(translate("About")),
           tiles: [
             SettingsTile(
@@ -1110,32 +1112,21 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
               leading: Icon(Icons.privacy_tip),
             )
           ],
-        ),
-          ];
-    final grouped = <String, List<AbstractSettingsSection>>{};
-    final groupKeys = <String>[
-      'about',
-      if (!bind.isDisableAccount()) 'account',
-      'network',
-      'general',
-      if (isAndroid) 'display',
-      if (isAndroid) 'display',
-      if (isAndroid && !disabledSettings && !outgoingOnly && !hideSecuritySettings)
-        'security',
-      if (isAndroid && !disabledSettings && !outgoingOnly && !hideSecuritySettings)
-        'security',
-      if (!bind.isIncomingOnly()) 'display',
-      if (isAndroid && !disabledSettings && !outgoingOnly && !hideSecuritySettings)
-        'enhance',
-      'about',
+        )),
     ];
-    for (var i = 0; i < allSections.length && i < groupKeys.length; i++) {
-      grouped.putIfAbsent(groupKeys[i], () => []).add(allSections[i]);
+    final grouped = <String, List<AbstractSettingsSection>>{};
+    for (final (group, section) in sections) {
+      grouped.putIfAbsent(group, () => []).add(section);
     }
-    if (_group == null) {
-      return _buildSettingsHub(context, grouped);
-    }
-    return _buildSettingsGroup(context, grouped);
+    return ValueListenableBuilder<String?>(
+      valueListenable: uuiMobileSettingsGroup,
+      builder: (context, group, _) {
+        if (group == null) {
+          return _buildSettingsHub(context, grouped);
+        }
+        return _buildSettingsGroup(context, grouped, group);
+      },
+    );
   }
 
   Widget _buildSettingsHub(
@@ -1197,7 +1188,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
 
     Widget hubRow(List<Object> e) {
       return InkWell(
-        onTap: () => setState(() => _group = e[0] as String),
+        onTap: () => uuiMobileSettingsGroup.value = e[0] as String,
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           child: Row(
@@ -1356,8 +1347,8 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
     );
   }
 
-  Widget _buildSettingsGroup(
-      BuildContext context, Map<String, List<AbstractSettingsSection>> grouped) {
+  Widget _buildSettingsGroup(BuildContext context,
+      Map<String, List<AbstractSettingsSection>> grouped, String group) {
     final theme = UuiMobileTheme.of(context);
     final titles = <String, String>{
       'account': translate('Account'),
@@ -1368,7 +1359,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
       'enhance': translate('Enhancements (Android)'),
       'about': translate('About'),
     };
-    final sections = grouped[_group] ?? const <AbstractSettingsSection>[];
+    final sections = grouped[group] ?? const <AbstractSettingsSection>[];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1378,10 +1369,10 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
             children: [
               IconButton(
                 icon: Icon(Icons.arrow_back_rounded, color: theme.text),
-                onPressed: () => setState(() => _group = null),
+                onPressed: () => uuiMobileSettingsGroup.value = null,
               ),
               Text(
-                titles[_group] ?? translate('Settings'),
+                titles[group] ?? translate('Settings'),
                 style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.w700,

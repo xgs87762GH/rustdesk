@@ -14,6 +14,10 @@ abstract class PageShape extends Widget {
   final String title = "";
   final Widget icon = Icon(null);
   final List<Widget> appBarActions = [];
+
+  /// Stable tab identifier used by programmatic tab navigation
+  /// (`uuiMobileGoTab`). Null for pages outside the mobile UUI tab set.
+  UuiMobileTab? get tabId => null;
 }
 
 class HomePage extends StatefulWidget {
@@ -34,6 +38,17 @@ class HomePageState extends State<HomePage> {
   void selectTab(int index) {
     if (index < 0 || index >= _pages.length || !mounted) return;
     setState(() => _selectedIndex = index);
+    _syncMobileTab(index);
+  }
+
+  /// Keeps the shared [uuiMobileTab] notifier in sync with the selected tab
+  /// so both navigation paths agree on the current tab.
+  void _syncMobileTab(int index) {
+    if (index < 0 || index >= _pages.length) return;
+    final tab = _pages[index].tabId;
+    if (tab != null && uuiMobileTab.value != tab) {
+      uuiMobileTab.value = tab;
+    }
   }
   int _chatPageTabIndex = -1;
   bool get isChatPageCurrentTab => isAndroid
@@ -59,14 +74,15 @@ class HomePageState extends State<HomePage> {
         appBarActions: [],
       ));
     }
-    if (!bind.isOutgoingOnly()) {
+    // 协助（远程协助他人，出站发起）与「设备」同属出站能力，incoming-only
+    // 部署下不显示；服务（被控端，入站）只有 Android 能提供屏幕捕获，且
+    // outgoing-only 部署下不显示。
+    if (!bind.isIncomingOnly()) {
       _chatPageTabIndex = -1;
-      // 协助（远程协助他人）在 iOS 上同样可用；服务（被控端）只有 Android
-      // 能提供屏幕捕获，iOS 不显示该页签。
       _pages.add(UuiAssistPage());
-      if (isAndroid) {
-        _pages.add(UuiServicePage());
-      }
+    }
+    if (!bind.isOutgoingOnly() && isAndroid) {
+      _pages.add(UuiServicePage());
     }
     _pages.add(SettingsPage());
   }
@@ -83,24 +99,63 @@ class HomePageState extends State<HomePage> {
     }
   }
 
+  /// Handles one level of the in-app back stack. Returns true when a
+  /// sub-page or non-first tab consumed the back press.
+  bool _handleBack() {
+    if (uuiMobileBeControlled.value) {
+      uuiMobileBeControlled.value = false;
+      return true;
+    }
+    if (uuiMobileDetailPeerId.value != null) {
+      uuiMobileDetailPeerId.value = null;
+      return true;
+    }
+    if (uuiMobileSettingsGroup.value != null) {
+      uuiMobileSettingsGroup.value = null;
+      return true;
+    }
+    if (_selectedIndex != 0) {
+      setState(() {
+        _selectedIndex = 0;
+      });
+      _syncMobileTab(0);
+      return true;
+    }
+    return false;
+  }
+
   @override
   Widget build(BuildContext context) {
-    return WillPopScope(
-        onWillPop: () async {
-          if (uuiMobileBeControlled.value) {
-            uuiMobileBeControlled.value = false;
-            return false;
-          }
-          if (_selectedIndex != 0) {
-            setState(() {
-              _selectedIndex = 0;
-            });
-          } else {
-            return true;
-          }
-          return false;
-        },
-        child: Scaffold(
+    // PopScope (instead of the deprecated WillPopScope) keeps the system back
+    // button in sync with every sub-page: be-controlled, device detail,
+    // settings group and non-first tabs. Only the root tab lets the app pop.
+    return ValueListenableBuilder<bool>(
+      valueListenable: uuiMobileBeControlled,
+      builder: (context, beControlled, _) => ValueListenableBuilder<String?>(
+        valueListenable: uuiMobileDetailPeerId,
+        builder: (context, detailId, _) => ValueListenableBuilder<String?>(
+          valueListenable: uuiMobileSettingsGroup,
+          builder: (context, settingsGroup, _) {
+            final atRoot = !beControlled &&
+                (detailId == null || detailId.isEmpty) &&
+                settingsGroup == null &&
+                _selectedIndex == 0;
+            return PopScope(
+              canPop: atRoot,
+              onPopInvokedWithResult: (didPop, result) {
+                if (didPop) return;
+                _handleBack();
+              },
+              child: _buildScaffold(context),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildScaffold(BuildContext context) {
+    return Scaffold(
           // backgroundColor: MyTheme.grayBg,
           appBar: null,
           bottomNavigationBar: BottomNavigationBar(
@@ -121,6 +176,7 @@ class HomePageState extends State<HomePage> {
               // close chat overlay when go chat page
               if (_selectedIndex != index) {
                 _selectedIndex = index;
+                _syncMobileTab(index);
                 // leave the service tab's 被控端 sub-page when switching tabs
                 uuiMobileBeControlled.value = false;
                 if (isChatPageCurrentTab) {
@@ -137,7 +193,7 @@ class HomePageState extends State<HomePage> {
             bottom: false,
             child: _pages.elementAt(_selectedIndex),
           ),
-        ));
+        );
   }
 
   Widget appTitle() {

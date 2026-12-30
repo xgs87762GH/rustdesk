@@ -6,6 +6,7 @@ import 'package:get/get.dart';
 import 'package:provider/provider.dart';
 
 import '../../mobile/pages/home_page.dart';
+import '../../mobile/uui/navigation.dart';
 
 enum ChatPageType {
   mobileMain,
@@ -19,6 +20,9 @@ class ChatPage extends StatelessWidget implements PageShape {
   ChatPage({ChatModel? chatModel, this.type}) {
     this.chatModel = chatModel ?? gFFI.chatModel;
   }
+
+  @override
+  UuiMobileTab? get tabId => null;
 
   @override
   final title = translate("Chat");

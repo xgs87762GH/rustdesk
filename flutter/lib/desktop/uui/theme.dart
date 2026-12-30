@@ -205,16 +205,21 @@ class UuiButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = UuiTheme.of(context);
-    final bg = primary
-        ? theme.accent
-        : danger
-            ? theme.red.withOpacity(0.12)
-            : theme.panelBg;
-    final fg = primary
-        ? Colors.white
-        : danger
-            ? theme.red
-            : theme.secondary;
+    final disabled = onPressed == null;
+    final bg = disabled
+        ? theme.hover
+        : primary
+            ? theme.accent
+            : danger
+                ? theme.red.withOpacity(0.12)
+                : theme.panelBg;
+    final fg = disabled
+        ? theme.muted
+        : primary
+            ? Colors.white
+            : danger
+                ? theme.red
+                : theme.secondary;
     final radius = BorderRadius.circular(small ? 8 : 10);
     return Material(
       color: bg,
@@ -268,29 +273,31 @@ class UuiPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = UuiTheme.of(context);
-    return InkWell(
-      borderRadius: BorderRadius.circular(9),
-      onTap: onTap,
-      child: Container(
-        height: 32,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(
-          color: active ? theme.accentSoft : theme.panelBg,
-          borderRadius: BorderRadius.circular(9),
-          border: Border.all(color: active ? theme.accent : theme.border),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: active ? FontWeight.w600 : FontWeight.w400,
-                color: active ? theme.accent : theme.secondary,
-              ),
+    final radius = BorderRadius.circular(9);
+    // Material + InkWell (instead of an opaque Container inside InkWell) so the
+    // ripple/hover highlight stays visible on top of the pill background.
+    return Material(
+      color: active ? theme.accentSoft : theme.panelBg,
+      shape: RoundedRectangleBorder(
+        borderRadius: radius,
+        side: BorderSide(color: active ? theme.accent : theme.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        borderRadius: radius,
+        onTap: onTap,
+        child: Container(
+          height: 32,
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          alignment: Alignment.center,
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+              color: active ? theme.accent : theme.secondary,
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -342,9 +349,42 @@ Future<T?> showUuiPopup<T>(
   Offset anchor,
   List<UuiMenuItem> items,
 ) {
+  return _showUuiMenu<T>(
+    context,
+    RelativeRect.fromLTRB(anchor.dx, anchor.dy, anchor.dx, anchor.dy),
+    items,
+  );
+}
+
+/// Popover anchored below the widget behind [anchorContext], so the menu
+/// follows the trigger button on window resize / scroll instead of relying on
+/// hard-coded offsets.
+Future<T?> showUuiPopupAt<T>(
+  BuildContext anchorContext,
+  List<UuiMenuItem> items,
+) {
+  final box = anchorContext.findRenderObject() as RenderBox?;
+  final overlay =
+      Overlay.maybeOf(anchorContext)?.context.findRenderObject() as RenderBox?;
+  if (box == null || overlay == null || !box.hasSize) {
+    return Future<T?>.value(null);
+  }
+  final topLeft = box.localToGlobal(Offset.zero, ancestor: overlay);
+  final bottomRight =
+      box.localToGlobal(box.size.bottomRight(Offset.zero), ancestor: overlay);
+  final position =
+      RelativeRect.fromLTRB(topLeft.dx, bottomRight.dy, 0, 0);
+  return _showUuiMenu<T>(anchorContext, position, items);
+}
+
+Future<T?> _showUuiMenu<T>(
+  BuildContext context,
+  RelativeRect position,
+  List<UuiMenuItem> items,
+) {
   return showMenu<T>(
     context: context,
-    position: RelativeRect.fromLTRB(anchor.dx, anchor.dy, anchor.dx, anchor.dy),
+    position: position,
     color: UuiTheme.of(context).panelBg,
     elevation: 8,
     shape: RoundedRectangleBorder(

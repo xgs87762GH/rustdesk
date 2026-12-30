@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/desktop/uui/service_state.dart';
 import 'package:flutter_hbb/desktop/uui/theme.dart';
+import 'package:flutter_hbb/desktop/uui/widgets/local_info.dart';
 import 'package:flutter_hbb/models/state_model.dart';
 import 'package:get/get.dart';
 
 import '../../common.dart';
-import '../../models/platform_model.dart';
 
 /// Bottom 34px service status bar, pinned under the desktop main content.
 class UuiStatusBar extends StatelessWidget {
@@ -50,11 +50,9 @@ class UuiStatusBar extends StatelessWidget {
             const SizedBox(width: 10),
             InkWell(
               onTap: () async {
-                if (running) {
-                  bind.mainStopService();
-                } else {
-                  await start_service(true);
-                }
+                // `bind.mainStopService()` is Android-only; `start_service`
+                // routes to the right implementation per platform.
+                await start_service(!running);
               },
               child: Text(
                 running
@@ -69,8 +67,7 @@ class UuiStatusBar extends StatelessWidget {
             const SizedBox(width: 14),
             Flexible(
               child: InkWell(
-                onTap: () => uuiToast(
-                    '${translate('setup_server_tip')} (${translate('Settings')} → ${translate('Network')})'),
+                onTap: () => uuiOpenSettings(tab: 'Network'),
                 child: Text(
                   translate('setup_server_tip'),
                   overflow: TextOverflow.ellipsis,

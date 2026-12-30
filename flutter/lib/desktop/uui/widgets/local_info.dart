@@ -32,12 +32,15 @@ class UuiLocalInfoRow extends StatelessWidget {
         }
 
         Widget iconBtn(IconData icon, String tooltip, VoidCallback onTap) =>
-            InkWell(
-              onTap: onTap,
-              borderRadius: BorderRadius.circular(5),
-              child: Padding(
-                padding: const EdgeInsets.all(4),
-                child: Icon(icon, size: 15, color: theme.muted),
+            Tooltip(
+              message: tooltip,
+              child: InkWell(
+                onTap: onTap,
+                borderRadius: BorderRadius.circular(5),
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: Icon(icon, size: 15, color: theme.muted),
+                ),
               ),
             );
         return Row(
@@ -109,7 +112,7 @@ class UuiLocalInfoRow extends StatelessWidget {
                         iconBtn(
                             Icons.edit_outlined,
                             translate('Change Password'),
-                            () => uuiOpenSettings()),
+                            () => uuiOpenSettings(tab: 'Safety')),
                     ],
                   ),
                 ],
@@ -122,9 +125,11 @@ class UuiLocalInfoRow extends StatelessWidget {
   }
 }
 
-/// Opens the desktop settings panel on the Security tab (from anywhere in the
-/// desktop UUI), without depending on the old tab-based settings entry.
-void uuiOpenSettings() {
-  uuiSettingsTabRequest.value = 'Safety';
+/// Opens the desktop settings panel on [tab] (from anywhere in the desktop
+/// UUI), without depending on the old tab-based settings entry.
+/// [tab] is one of the keys understood by `UuiDesktopShell._settingsTabFor`
+/// (Account / General / Safety / Network / Display / Printer / About).
+void uuiOpenSettings({String tab = 'Safety'}) {
+  uuiSettingsTabRequest.value = tab;
   uuiDesktopView.value = UuiDesktopView.settings;
 }

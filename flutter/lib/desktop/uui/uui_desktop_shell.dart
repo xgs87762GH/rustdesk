@@ -14,8 +14,6 @@ import 'package:flutter_hbb/desktop/uui/status_bar.dart';
 import 'package:flutter_hbb/desktop/uui/theme.dart';
 import 'package:flutter_hbb/desktop/uui/titlebar.dart';
 
-import '../../common.dart';
-
 /// Top-level desktop UI shell (desktop-only):
 ///
 ///   UuiTitleBar (34px)
@@ -61,15 +59,7 @@ class _UuiDesktopShellState extends State<UuiDesktopShell> {
         children: [
           UuiTitleBar(
             title: uuiDesktopViewTitle(view),
-            onMore: () {
-              final box = context.findRenderObject() as RenderBox?;
-              // macOS has no custom window buttons, so the "More" icon sits
-              // much closer to the right edge than on Windows / Linux.
-              final anchor = box?.localToGlobal(
-                      Offset(box.size.width - (isMacOS ? 44 : 130), 34)) ??
-                  Offset.zero;
-              uuiShowMainMore(context, anchor);
-            },
+            onMore: (anchorContext) => uuiShowMainMore(anchorContext),
           ),
           Expanded(
             child: Row(

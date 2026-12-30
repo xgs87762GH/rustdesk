@@ -38,8 +38,6 @@ const double _kCardLeftMargin = 15;
 const double _kTitleFontSize = 20;
 const double _kContentFontSize = 15;
 const Color _accentColor = MyTheme.accent;
-const String _kSettingPageControllerTag = 'settingPageController';
-const String _kSettingPageTabKeyTag = 'settingPageTabKey';
 
 class _TabInfo {
   late final SettingsTabKey key;
@@ -75,28 +73,20 @@ class DesktopSettingPage extends StatefulWidget {
   DesktopSettingPage({Key? key, required this.initialTabkey}) : super(key: key);
 
   @override
-  State<DesktopSettingPage> createState() =>
-      _DesktopSettingPageState(initialTabkey);
+  State<DesktopSettingPage> createState() => _DesktopSettingPageState();
 
+  /// Navigates the desktop UU shell to the settings view on [page].
+  /// The shell rebuilds the page with `initialTabkey` when
+  /// `uuiSettingsTabRequest` changes, so no controller sync is needed here.
   static void switch2page(SettingsTabKey page) {
     try {
-      int index = tabKeys.indexOf(page);
-      if (index == -1) {
+      if (!tabKeys.contains(page)) {
         return;
       }
       // Desktop UU shell owns the settings view; navigate directly to the
       // requested tab instead of opening a legacy tab-window entry.
       uuiSettingsTabRequest.value = uuiSettingsRequest(page);
       uuiDesktopView.value = UuiDesktopView.settings;
-      if (Get.isRegistered<PageController>(tag: _kSettingPageControllerTag) &&
-          Get.isRegistered<Rx<SettingsTabKey>>(tag: _kSettingPageTabKeyTag)) {
-        PageController controller =
-            Get.find<PageController>(tag: _kSettingPageControllerTag);
-        Rx<SettingsTabKey> selected =
-            Get.find<Rx<SettingsTabKey>>(tag: _kSettingPageTabKeyTag);
-        selected.value = page;
-        controller.jumpToPage(index);
-      }
     } catch (e) {
       debugPrintStack(label: '$e');
     }
@@ -137,23 +127,13 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
   final RxBool _canBeBlocked = false.obs;
   Timer? _videoConnTimer;
 
-  _DesktopSettingPageState(SettingsTabKey initialTabkey) {
-    var initialIndex = DesktopSettingPage.tabKeys.indexOf(initialTabkey);
-    if (initialIndex == -1) {
-      initialIndex = 0;
-    }
-    selectedTab = DesktopSettingPage.tabKeys[initialIndex].obs;
-    Get.put<Rx<SettingsTabKey>>(selectedTab, tag: _kSettingPageTabKeyTag);
-    controller = PageController(initialPage: initialIndex);
-    Get.put<PageController>(controller, tag: _kSettingPageControllerTag);
-    controller.addListener(() {
-      if (controller.page != null) {
-        int page = controller.page!.toInt();
-        if (page < DesktopSettingPage.tabKeys.length) {
-          selectedTab.value = DesktopSettingPage.tabKeys[page];
-        }
+  void _onPageChanged() {
+    if (controller.page != null) {
+      final page = controller.page!.toInt();
+      if (page >= 0 && page < DesktopSettingPage.tabKeys.length) {
+        selectedTab.value = DesktopSettingPage.tabKeys[page];
       }
-    });
+    }
   }
 
   @override
@@ -167,6 +147,14 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
   @override
   void initState() {
     super.initState();
+    var initialIndex =
+        DesktopSettingPage.tabKeys.indexOf(widget.initialTabkey);
+    if (initialIndex == -1) {
+      initialIndex = 0;
+    }
+    selectedTab = DesktopSettingPage.tabKeys[initialIndex].obs;
+    controller = PageController(initialPage: initialIndex);
+    controller.addListener(_onPageChanged);
     WidgetsBinding.instance.addObserver(this);
     _videoConnTimer =
         periodic_immediate(Duration(milliseconds: 1000), () async {
@@ -185,9 +173,7 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
   void dispose() {
     _videoConnTimer?.cancel();
     WidgetsBinding.instance.removeObserver(this);
-    Get.delete<PageController>(tag: _kSettingPageControllerTag);
-    Get.delete<Rx<SettingsTabKey>>(tag: _kSettingPageTabKeyTag);
-    // Get.delete does not dispose a plain ChangeNotifier.
+    controller.removeListener(_onPageChanged);
     controller.dispose();
     super.dispose();
   }
@@ -330,10 +316,11 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
     selectedTab.value = key;
   }
 
-  /// UU Remote style settings layout (v3): the global desktop sidebar is owned
-  /// by [UuiDesktopShell]. Inside this page a vertical category nav sits on the
-  /// left, while the right side stacks a header/search and the scrollable
-  /// single-column settings form.
+  /// UU Remote style settings layout: the global desktop sidebar is owned by
+  /// [UuiDesktopShell]. This page stacks a header (title + subtitle + search),
+  /// a horizontal category tab bar derived from [DesktopSettingPage.tabKeys]
+  /// and the scrollable single-column settings form, so there is no second
+  /// vertical navigation rail next to the global sidebar.
   Widget _buildUuLayout(BuildContext context) {
     final palette = UuiTheme.of(context);
     return Scaffold(
@@ -341,29 +328,22 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
       body: _buildBlock(
         children: <Widget>[
           Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                _buildSettingsNav(palette),
-                Expanded(
-                  child: Container(
-                    color: palette.canvas,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        _buildSettingsHeader(palette),
-                        Expanded(
-                          child: PageView(
-                            controller: controller,
-                            physics: const NeverScrollableScrollPhysics(),
-                            children: _children(),
-                          ),
-                        ),
-                      ],
+            child: Container(
+              color: palette.canvas,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _buildSettingsHeader(palette),
+                  _buildSettingsTabBar(palette),
+                  Expanded(
+                    child: PageView(
+                      controller: controller,
+                      physics: const NeverScrollableScrollPhysics(),
+                      children: _children(),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ],
@@ -380,7 +360,7 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
         color: palette.panelBg,
         border: Border(bottom: BorderSide(color: palette.border)),
       ),
-      padding: const EdgeInsets.fromLTRB(24, 18, 24, 16),
+      padding: const EdgeInsets.fromLTRB(24, 18, 24, 12),
       child: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 760),
@@ -411,110 +391,75 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
     );
   }
 
-  Widget _buildSettingsNav(UuiTheme palette) {
-    final tabs = {for (final t in _settingTabs()) t.key: t};
+  /// Horizontal category tabs (same order as [DesktopSettingPage.tabKeys]),
+  /// replacing the former 206px in-page vertical nav.
+  Widget _buildSettingsTabBar(UuiTheme palette) {
     return Container(
-      width: 206,
       decoration: BoxDecoration(
         color: palette.panelBg,
-        border: Border(right: BorderSide(color: palette.border)),
+        border: Border(bottom: BorderSide(color: palette.border)),
       ),
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(10, 10, 10, 16),
-        child: Obx(() {
-          final selected = selectedTab.value;
-          final children = <Widget>[];
-          uuiSettingsTabGroups.forEach((groupName, keys) {
-            final items =
-                keys.map((k) => tabs[k]).whereType<_TabInfo>().toList();
-            if (items.isEmpty) return;
-            children.add(Padding(
-              padding: const EdgeInsets.fromLTRB(8, 12, 8, 6),
-              child: Text(
-                translate(groupName),
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: 0.3,
-                  color: palette.muted,
-                ),
+      padding: const EdgeInsets.fromLTRB(24, 0, 24, 12),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 760),
+          child: Obx(() {
+            final selected = selectedTab.value;
+            return SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  for (final tab in _settingTabs())
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: _buildTabChip(palette, tab, tab.key == selected),
+                    ),
+                ],
               ),
-            ));
-            for (final tab in items) {
-              children.add(_buildNavItem(palette, tab, tab.key == selected));
-            }
-          });
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: children,
-          );
-        }),
+            );
+          }),
+        ),
       ),
     );
   }
 
-  Widget _buildNavItem(UuiTheme palette, _TabInfo tab, bool selected) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 1),
-      child: Material(
-        color: selected ? palette.accentSoft : Colors.transparent,
-        borderRadius: BorderRadius.circular(10),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(10),
-          hoverColor: palette.hover,
-          onTap: () => _selectTab(tab.key),
-          child: SizedBox(
-            height: 46,
-            child: Row(
-              children: [
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 150),
-                  width: 3,
-                  height: selected ? 22 : 0,
-                  decoration: BoxDecoration(
-                    color: palette.accent,
-                    borderRadius: const BorderRadius.horizontal(
-                        right: Radius.circular(3)),
-                  ),
+  Widget _buildTabChip(UuiTheme palette, _TabInfo tab, bool selected) {
+    final radius = BorderRadius.circular(9);
+    return Material(
+      color: selected ? palette.accentSoft : Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: radius,
+        side: BorderSide(color: selected ? palette.accent : palette.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        borderRadius: radius,
+        hoverColor: palette.hover,
+        onTap: () => _selectTab(tab.key),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(selected ? tab.selected : tab.unselected,
+                  size: 15,
+                  color: selected ? palette.accent : palette.secondary),
+              const SizedBox(width: 6),
+              Text(
+                translate(tab.label),
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                  color: selected ? palette.accent : palette.text,
                 ),
-                const SizedBox(width: 7),
-                Container(
-                  width: 30,
-                  height: 30,
-                  decoration: BoxDecoration(
-                    color: selected ? palette.accent : palette.canvas,
-                    borderRadius: BorderRadius.circular(9),
-                    border: Border.all(
-                      color: selected ? palette.accent : palette.border,
-                    ),
-                  ),
-                  child: Icon(
-                    selected ? tab.selected : tab.unselected,
-                    size: 16,
-                    color: selected ? Colors.white : palette.secondary,
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    translate(tab.label),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
-                      color: selected ? palette.accent : palette.text,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 6),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
     );
   }
+
 
   Widget _header(BuildContext context) {
     final settingsText = Text(

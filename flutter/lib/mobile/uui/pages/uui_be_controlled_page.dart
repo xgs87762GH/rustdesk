@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common/widgets/dialog.dart';
@@ -13,6 +14,7 @@ import '../../../consts.dart';
 import '../../../models/platform_model.dart';
 import '../../../models/server_model.dart';
 import '../../../utils/android_documents.dart';
+import '../utils/date.dart';
 
 /// Mobile "被控端" sub-page (inside the 服务 tab), aligned to the mobile UU
 /// prototype: 4 states — 待机 / 请求 / 被控中 / 后台.
@@ -20,10 +22,15 @@ import '../../../utils/android_documents.dart';
 /// The state is driven by the real [ServerModel]: pending (unauthorized)
 /// clients → 请求, authorized clients → 被控中, otherwise 待机. The 后台 state
 /// cannot be detected from inside the app (it is what happens when the app is
-/// backgrounded while the service keeps running), so it is offered as a
-/// switchable preview tab together with the others, like the prototype.
+/// backgrounded while the service keeps running), so it is only reachable in
+/// debug builds through the state switcher (see [kDebugMode] usage in
+/// `build`); release builds always render the real state.
 class UuiBeControlledPage extends StatefulWidget {
-  const UuiBeControlledPage({Key? key}) : super(key: key);
+  /// When true this page is the service tab root: the back arrow is hidden and
+  /// the page refreshes the local ID / one-time password by itself.
+  final bool root;
+
+  const UuiBeControlledPage({Key? key, this.root = false}) : super(key: key);
 
   @override
   State<UuiBeControlledPage> createState() => _UuiBeControlledPageState();
@@ -43,20 +50,101 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
   DateTime? _activeSince;
   int? _activeClientId;
   bool _autoRejected = false;
+  int _ticks = 0;
+  String _lang = '';
+  String _keepScreenOn = 'during-controlled';
+  bool _floatingEnabled = true;
 
   @override
   void initState() {
     super.initState();
+    _loadOptions();
+    _syncClients();
+    if (widget.root) _refreshId();
+    gFFI.serverModel.addListener(_onServerChanged);
     _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
+      _ticks++;
+      // Options can be changed from the settings page while this page is
+      // alive; refresh them at a low rate instead of on every build.
+      if (_ticks % 5 == 0) {
+        _loadOptions();
+        // As the tab root nobody else polls the local ID (the legacy
+        // ServerPage used to do it every 3s).
+        if (widget.root) _refreshId();
+      }
       setState(() => _now = DateTime.now());
+      _maybeAutoReject();
     });
   }
 
   @override
   void dispose() {
     _ticker?.cancel();
+    gFFI.serverModel.removeListener(_onServerChanged);
     super.dispose();
+  }
+
+  void _refreshId() {
+    // Fire and forget: the result is delivered through ServerModel's
+    // [serverId] / [serverPasswd] ValueNotifiers.
+    gFFI.serverModel.fetchID();
+  }
+
+  void _loadOptions() {
+    _lang = bind.mainGetLocalOption(key: 'lang');
+    _keepScreenOn = bind.mainGetLocalOption(key: kOptionKeepScreenOn);
+    _floatingEnabled =
+        bind.mainGetLocalOption(key: kOptionDisableFloatingWindow) != 'Y';
+  }
+
+  void _onServerChanged() {
+    if (!mounted) return;
+    final model = gFFI.serverModel;
+    _syncClients();
+    final real = _realState(model);
+    if (real != _lastRealState) {
+      _lastRealState = real;
+      _manualState = null;
+    }
+  }
+
+  /// Keeps the per-request / per-session timestamps in sync with the real
+  /// client list. Called from [initState] and the model listener — never from
+  /// `build`.
+  void _syncClients() {
+    final model = gFFI.serverModel;
+    final now = DateTime.now();
+    final pending = _pendingClient(model);
+    if (pending == null) {
+      _requestClientId = null;
+      _requestSince = null;
+      _autoRejected = false;
+    } else if (_requestClientId != pending.id) {
+      _requestClientId = pending.id;
+      _requestSince = now;
+      _autoRejected = false;
+    }
+    final active = _activeClient(model);
+    if (active == null) {
+      _activeClientId = null;
+      _activeSince = null;
+    } else if (_activeClientId != active.id) {
+      _activeClientId = active.id;
+      _activeSince = now;
+    }
+  }
+
+  /// Auto-rejects a pending request after [_autoRejectSeconds]. Driven by the
+  /// one-second ticker so it never fires from `build`.
+  void _maybeAutoReject() {
+    final model = gFFI.serverModel;
+    final pending = _pendingClient(model);
+    final since = _requestSince;
+    if (pending == null || since == null || _autoRejected) return;
+    if (_now.difference(since).inSeconds < _autoRejectSeconds) return;
+    _autoRejected = true;
+    model.sendLoginResponse(pending, false);
   }
 
   _BeState _realState(ServerModel model) {
@@ -515,23 +603,15 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
 
   List<Widget> _requestBody(
       ServerModel model, Client client, UuiMobileTheme theme) {
-    // Reset the countdown when a different peer starts requesting.
-    if (_requestClientId != client.id) {
-      _requestClientId = client.id;
-      _requestSince = _now;
-      _autoRejected = false;
-    }
+    // Preview clients (debug-only state switcher) animate a synthetic
+    // countdown; real requests use the timestamp captured in [_syncClients].
     final preview = client.id <= 0;
-    final elapsed = _now.difference(_requestSince!).inSeconds;
+    final elapsed = preview
+        ? _now.millisecondsSinceEpoch ~/ 1000
+        : _now.difference(_requestSince ?? _now).inSeconds;
     final remaining = preview
         ? _autoRejectSeconds - (elapsed % _autoRejectSeconds)
         : (_autoRejectSeconds - elapsed).clamp(0, _autoRejectSeconds);
-    if (!preview && remaining <= 0 && !_autoRejected) {
-      _autoRejected = true;
-      Future.microtask(() {
-        if (mounted) model.sendLoginResponse(client, false);
-      });
-    }
     final progress = remaining / _autoRejectSeconds;
 
     return [
@@ -658,11 +738,7 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
 
   List<Widget> _activeBody(
       ServerModel model, Client client, UuiMobileTheme theme) {
-    if (_activeClientId != client.id) {
-      _activeClientId = client.id;
-      _activeSince = _now;
-    }
-    final dur = _fmtDuration(_now.difference(_activeSince!));
+    final dur = uuiFormatDuration(_now.difference(_activeSince ?? _now));
     final peer = client.peerId.isEmpty ? client.name : client.peerId;
 
     void endSession() {
@@ -748,7 +824,7 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
                       style: const TextStyle(fontSize: 11, color: Colors.white)),
                 ),
                 const Spacer(),
-                Text(_fmtClock(_now),
+                Text(uuiFormatClock(_now),
                     style: TextStyle(
                         fontSize: 11,
                         color: Colors.white.withOpacity(0.85))),
@@ -760,16 +836,11 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
                 spacing: 14,
                 runSpacing: 14,
                 alignment: WrapAlignment.center,
+                // Purely decorative (no callbacks): plain low-opacity icons so
+                // they do not read as tappable buttons.
                 children: tiles
-                    .map((icon) => Container(
-                          width: 46,
-                          height: 46,
-                          decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.16),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Icon(icon, color: Colors.white, size: 22),
-                        ))
+                    .map((icon) => Icon(icon,
+                        color: Colors.white.withOpacity(0.55), size: 22))
                     .toList(),
               ),
             ),
@@ -851,14 +922,13 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
   List<Widget> _bgBody(ServerModel model, UuiMobileTheme theme) {
     final now = _now;
     final pending = _pendingClient(model);
-    final keepOn = bind.mainGetLocalOption(key: kOptionKeepScreenOn);
+    final keepOn = _keepScreenOn;
     final keepLabel = keepOn == 'never'
         ? translate('Never')
         : keepOn == 'service-on'
             ? translate('During service is on')
             : translate('During controlled');
-    final floatingOn =
-        bind.mainGetLocalOption(key: kOptionDisableFloatingWindow) != 'Y';
+    final floatingOn = _floatingEnabled;
     return [
       Container(
         constraints: const BoxConstraints(minHeight: 460),
@@ -876,13 +946,13 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
           children: [
             Column(
               children: [
-                Text(_fmtClock(now),
+                Text(uuiFormatClock(now),
                     style: const TextStyle(
                         fontSize: 62,
                         fontWeight: FontWeight.w300,
                         color: Colors.white)),
                 const SizedBox(height: 4),
-                Text(_formatDate(now),
+                Text(uuiFormatDate(now, _lang),
                     style: TextStyle(
                         fontSize: 13,
                         color: Colors.white.withOpacity(0.85))),
@@ -940,7 +1010,10 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
                             : Icons.play_arrow_rounded,
                     onTap: () {
                       if (pending != null) {
-                        setState(() => _manualState = _BeState.request);
+                        // Only reachable from the debug-only 后台 preview.
+                        if (kDebugMode) {
+                          setState(() => _manualState = _BeState.request);
+                        }
                       } else {
                         model.toggleService();
                       }
@@ -974,11 +1047,7 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
       child: Consumer<ServerModel>(
         builder: (context, model, _) {
           final real = _realState(model);
-          if (real != _lastRealState) {
-            _lastRealState = real;
-            _manualState = null;
-          }
-          final state = _manualState ?? real;
+          final state = (kDebugMode ? _manualState : null) ?? real;
 
           final pending = _pendingClient(model);
           final active = _activeClient(model);
@@ -1003,15 +1072,17 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
               children: [
                 Row(
                   children: [
-                    IconButton(
-                      onPressed: () => uuiMobileBeControlled.value = false,
-                      icon: Icon(Icons.arrow_back_ios_new_rounded,
-                          size: 20, color: theme.text),
-                      padding: EdgeInsets.zero,
-                      constraints: const BoxConstraints.tightFor(
-                          width: 32, height: 32),
-                    ),
-                    const SizedBox(width: 6),
+                    if (!widget.root) ...[
+                      IconButton(
+                        onPressed: () => uuiMobileBeControlled.value = false,
+                        icon: Icon(Icons.arrow_back_ios_new_rounded,
+                            size: 20, color: theme.text),
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints.tightFor(
+                            width: 32, height: 32),
+                      ),
+                      const SizedBox(width: 6),
+                    ],
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1034,8 +1105,10 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
-                _stateSwitcher(theme, state, real),
+                if (kDebugMode) ...[
+                  const SizedBox(height: 12),
+                  _stateSwitcher(theme, state, real),
+                ],
                 const SizedBox(height: 12),
                 ...body,
               ],
@@ -1088,35 +1161,5 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
         }).toList(),
       ),
     );
-  }
-
-  String _fmtDuration(Duration d) {
-    String two(int v) => v.toString().padLeft(2, '0');
-    final h = two(d.inHours);
-    final m = two(d.inMinutes.remainder(60));
-    final s = two(d.inSeconds.remainder(60));
-    return '$h:$m:$s';
-  }
-
-  String _fmtClock(DateTime t) {
-    String two(int v) => v.toString().padLeft(2, '0');
-    return '${two(t.hour)}:${two(t.minute)}';
-  }
-
-  String _formatDate(DateTime now) {
-    final lang = bind.mainGetLocalOption(key: 'lang');
-    if (lang.startsWith('zh') || lang.isEmpty) {
-      const weekdays = ['一', '二', '三', '四', '五', '六', '日'];
-      return '${now.month}月${now.day}日, 星期${weekdays[now.weekday - 1]}';
-    }
-    const months = [
-      'January', 'February', 'March', 'April', 'May', 'June',
-      'July', 'August', 'September', 'October', 'November', 'December'
-    ];
-    const weekdays = [
-      'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday',
-      'Sunday'
-    ];
-    return '${months[now.month - 1]} ${now.day}, ${weekdays[now.weekday - 1]}';
   }
 }

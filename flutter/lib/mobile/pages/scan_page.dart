@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -12,6 +13,14 @@ import '../../models/platform_model.dart';
 import 'package:flutter_hbb/common/widgets/dialogs.dart';
 
 class ScanPage extends StatefulWidget {
+  /// When true the scanned payload is interpreted as a peer QR code
+  /// (`rustdesk://<id>`, a `{"id": "..."}` JSON payload or a bare peer ID) and
+  /// returned to the caller via `Navigator.pop`; otherwise it is handled as a
+  /// server-configuration QR code (the historical behaviour).
+  final bool peerMode;
+
+  const ScanPage({Key? key, this.peerMode = false}) : super(key: key);
+
   @override
   State<ScanPage> createState() => _ScanPageState();
 }
@@ -20,6 +29,64 @@ class _ScanPageState extends State<ScanPage> {
   QRViewController? controller;
   final GlobalKey qrKey = GlobalKey(debugLabel: 'QR');
   StreamSubscription? scanSubscription;
+  bool _handled = false;
+
+  /// Single entry point for every scanned payload (camera stream or gallery).
+  void _handleQr(String data) {
+    if (_handled) return;
+    _handled = true;
+    if (!widget.peerMode) {
+      showServerSettingFromQr(data);
+      return;
+    }
+    final id = _parsePeerQr(data);
+    controller?.pauseCamera();
+    if (id == null) {
+      _handled = false;
+      showToast(translate('Invalid QR code'));
+      return;
+    }
+    Navigator.of(context).pop(id);
+  }
+
+  /// Extracts a peer ID from the supported peer QR payloads, or returns null
+  /// when the payload is not a peer QR code.
+  String? _parsePeerQr(String data) {
+    final raw = data.trim();
+    if (raw.isEmpty || raw.startsWith('config=')) return null;
+    if (raw.startsWith('{')) {
+      try {
+        final decoded = jsonDecode(raw);
+        if (decoded is Map && decoded['id'] is String) {
+          final id = (decoded['id'] as String).trim();
+          if (id.isNotEmpty) return id;
+        }
+      } catch (_) {}
+      return null;
+    }
+    final uri = Uri.tryParse(raw);
+    if (uri != null && uri.scheme == 'rustdesk') {
+      const nonPeerAuthorities = {
+        'config',
+        'password',
+        'connect',
+        'play',
+        'file-transfer',
+        'view-camera',
+        'port-forward',
+        'rdp',
+        'terminal',
+        'terminal-admin',
+      };
+      if (uri.authority.isEmpty || nonPeerAuthorities.contains(uri.authority)) {
+        return null;
+      }
+      return uri.authority;
+    }
+    // Bare peer ID (digits, letters, `-` or `_`).
+    if (RegExp(r'^[0-9A-Za-z_-]{3,}$').hasMatch(raw)) return raw;
+    return null;
+  }
 
   @override
   void reassemble() {
@@ -71,7 +138,7 @@ class _ScanPageState extends State<ScanPage> {
     });
     scanSubscription = controller.scannedDataStream.listen((scanData) {
       if (scanData.code != null) {
-        showServerSettingFromQr(scanData.code!);
+        _handleQr(scanData.code!);
       }
     });
   }
@@ -100,7 +167,7 @@ class _ScanPageState extends State<ScanPage> {
         if (result.text.startsWith(bind.mainUriPrefixSync())) {
           handleUriLink(uriString: result.text);
         } else {
-          showServerSettingFromQr(result.text);
+          _handleQr(result.text);
         }
       } catch (e) {
         showToast(translate('No QR code found'));

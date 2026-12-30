@@ -3230,6 +3230,16 @@ Future<bool> callMainCheckSuperUserPermission() async {
 }
 
 Future<void> start_service(bool is_start) async {
+  // Android drives the foreground service through dedicated FFI calls
+  // (`mainStartService` / `mainStopService` are no-ops on desktop).
+  if (isAndroid) {
+    if (is_start) {
+      await bind.mainStartService();
+    } else {
+      await bind.mainStopService();
+    }
+    return;
+  }
   bool checked = !bind.mainIsInstalled() ||
       !isMacOS ||
       await callMainCheckSuperUserPermission();

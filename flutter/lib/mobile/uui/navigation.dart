@@ -24,3 +24,8 @@ final ValueNotifier<String?> uuiMobileDetailPeerId =
 /// True when the service tab is showing the "被控端" sub-page
 /// (待机 / 请求 / 被控中 / 后台, aligned to the mobile prototype).
 final ValueNotifier<bool> uuiMobileBeControlled = ValueNotifier<bool>(false);
+
+/// Non-null when the settings tab is showing a settings group sub-page
+/// (account / general / network / security / display / enhance / about).
+/// Shared so the system back button can return to the settings hub.
+final ValueNotifier<String?> uuiMobileSettingsGroup = ValueNotifier<String?>(null);

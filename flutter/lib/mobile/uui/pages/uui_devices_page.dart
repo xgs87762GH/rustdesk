@@ -5,7 +5,10 @@ import 'package:flutter_hbb/models/peer_model.dart';
 
 import '../../../common.dart';
 import '../../pages/home_page.dart';
+import '../../pages/scan_page.dart';
 import 'uui_device_detail_page.dart';
+
+enum _DeviceSort { online, name }
 
 /// Mobile "可控设备" tab (plus "设备详情" sub-page), aligned to the mobile UU
 /// prototype. Devices are grouped into online / offline, tappable to connect.
@@ -22,12 +25,16 @@ class UuiDevicesPage extends StatefulWidget implements PageShape {
   final List<Widget> appBarActions = [];
 
   @override
+  UuiMobileTab? get tabId => UuiMobileTab.devices;
+
+  @override
   State<UuiDevicesPage> createState() => _UuiDevicesPageState();
 }
 
 class _UuiDevicesPageState extends State<UuiDevicesPage> {
   final TextEditingController _searchController = TextEditingController();
   String _query = '';
+  _DeviceSort _sort = _DeviceSort.online;
 
   @override
   void dispose() {
@@ -36,6 +43,7 @@ class _UuiDevicesPageState extends State<UuiDevicesPage> {
   }
 
   List<Peer> _allPeers() {
+    final localId = gFFI.serverModel.serverId.value.text.trim();
     final seen = <String>{};
     final out = <Peer>[];
     for (final source in [
@@ -47,11 +55,29 @@ class _UuiDevicesPageState extends State<UuiDevicesPage> {
     ]) {
       for (final p in source) {
         if (p.id.isEmpty || seen.contains(p.id)) continue;
+        // This device is never a remote target of itself.
+        if (localId.isNotEmpty && p.id == localId) continue;
         seen.add(p.id);
         out.add(p);
       }
     }
     return out;
+  }
+
+  List<Peer> _sortPeers(List<Peer> peers) {
+    if (_sort != _DeviceSort.name) return peers;
+    final sorted = [...peers];
+    sorted.sort((a, b) =>
+        uuiPeerName(a).toLowerCase().compareTo(uuiPeerName(b).toLowerCase()));
+    return sorted;
+  }
+
+  Future<void> _scanPeer(BuildContext context) async {
+    final id = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const ScanPage(peerMode: true)),
+    );
+    if (!mounted || id == null || id.isEmpty) return;
+    connect(context, id);
   }
 
   @override
@@ -88,105 +114,131 @@ class _UuiDevicesPageState extends State<UuiDevicesPage> {
                     .toLowerCase()
                     .contains(q))
                 .toList();
-        final online = filtered.where((p) => p.online).toList();
-        final offline = filtered.where((p) => !p.online).toList();
-        return ListView(
+        final online =
+            _sortPeers(filtered.where((p) => p.online).toList());
+        final offline =
+            _sortPeers(filtered.where((p) => !p.online).toList());
+        return Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(translate('Controlled devices'),
-                          style: TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w700,
-                              color: theme.text)),
-                      const SizedBox(height: 4),
-                      Text(
-                          translate(
-                              'One-tap connect, devices grouped by account'),
-                          style:
-                              TextStyle(fontSize: 12, color: theme.secondary)),
-                    ],
-                  ),
-                ),
-                IconButton(
-                  icon: Icon(Icons.qr_code_scanner_rounded,
-                      color: theme.secondary),
-                  onPressed: () =>
-                      uuiMobileToast(translate('Scan device QR code')),
-                ),
-                Padding(
-                  padding: const EdgeInsets.only(top: 6),
-                  child: InkWell(
-                    borderRadius: BorderRadius.circular(18),
-                    onTap: () => _showAllDevicesMenu(context),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 6),
-                      decoration: BoxDecoration(
-                        color: theme.panel,
-                        borderRadius: BorderRadius.circular(18),
-                        border: Border.all(color: theme.line),
-                      ),
-                      child: Text(translate('All devices'),
-                          style:
-                              TextStyle(fontSize: 12, color: theme.secondary)),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Container(
-              height: 44,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: BoxDecoration(
-                color: theme.panel,
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: theme.line),
+          child: CustomScrollView(
+            slivers: [
+              SliverToBoxAdapter(child: _buildHeader(context, theme)),
+              const SliverToBoxAdapter(child: SizedBox(height: 10)),
+              SliverToBoxAdapter(child: _buildSearchBar(theme)),
+              const SliverToBoxAdapter(child: SizedBox(height: 14)),
+              SliverToBoxAdapter(
+                child: _sectionTitle(
+                    theme, translate('Online devices'), online.length),
               ),
-              child: Row(
-                children: [
-                  Icon(Icons.search, size: 18, color: theme.muted),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: TextField(
-                      controller: _searchController,
-                      onChanged: (v) => setState(() => _query = v),
-                      decoration: InputDecoration(
-                        hintText: translate('Search device name or ID'),
-                        border: InputBorder.none,
-                        isDense: true,
-                      ),
-                      style: TextStyle(fontSize: 13, color: theme.text),
-                    ),
+              if (online.isEmpty)
+                SliverToBoxAdapter(
+                    child: _emptyCard(
+                        theme, translate('No matching online devices')))
+              else
+                SliverList(
+                  delegate: SliverChildBuilderDelegate(
+                    (context, i) => _deviceCard(context, online[i]),
+                    childCount: online.length,
                   ),
-                ],
+                ),
+              const SliverToBoxAdapter(child: SizedBox(height: 10)),
+              SliverToBoxAdapter(
+                child: _sectionTitle(
+                    theme, translate('Offline devices'), offline.length),
               ),
-            ),
-            const SizedBox(height: 14),
-            _sectionTitle(theme, translate('Online devices'), online.length),
-            if (online.isEmpty)
-              _emptyCard(theme, translate('No matching online devices'))
-            else
-              ...online.map((p) => _deviceCard(context, p)),
-            const SizedBox(height: 10),
-            _sectionTitle(theme, translate('Offline devices'), offline.length),
-            if (offline.isEmpty)
-              _emptyCard(theme, translate('No matching offline devices'))
-            else
-              ...offline.map((p) => _deviceCard(context, p)),
-            const SizedBox(height: 14),
-            // 本机服务（被控端）仅 Android 可用，iOS 无服务页签也不提供被控。
-            if (isAndroid) _serviceCard(context),
-          ],
+              if (offline.isEmpty)
+                SliverToBoxAdapter(
+                    child: _emptyCard(
+                        theme, translate('No matching offline devices')))
+              else
+                SliverList(
+                  delegate: SliverChildBuilderDelegate(
+                    (context, i) => _deviceCard(context, offline[i]),
+                    childCount: offline.length,
+                  ),
+                ),
+              const SliverToBoxAdapter(child: SizedBox(height: 14)),
+              // 本机服务（被控端）仅 Android 可用，iOS 无服务页签也不提供被控。
+              if (isAndroid)
+                SliverToBoxAdapter(child: _serviceCard(context)),
+            ],
+          ),
         );
       },
+    );
+  }
+
+  Widget _buildHeader(BuildContext context, UuiMobileTheme theme) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(translate('Controlled devices'),
+                  style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                      color: theme.text)),
+              const SizedBox(height: 4),
+              Text(translate('One-tap connect, devices grouped by account'),
+                  style: TextStyle(fontSize: 12, color: theme.secondary)),
+            ],
+          ),
+        ),
+        IconButton(
+          icon: Icon(Icons.qr_code_scanner_rounded, color: theme.secondary),
+          onPressed: () => _scanPeer(context),
+        ),
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(18),
+            onTap: () => _showAllDevicesMenu(context),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                color: theme.panel,
+                borderRadius: BorderRadius.circular(18),
+                border: Border.all(color: theme.line),
+              ),
+              child: Text(translate('All devices'),
+                  style: TextStyle(fontSize: 12, color: theme.secondary)),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSearchBar(UuiMobileTheme theme) {
+    return Container(
+      height: 44,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      decoration: BoxDecoration(
+        color: theme.panel,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: theme.line),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.search, size: 18, color: theme.muted),
+          const SizedBox(width: 6),
+          Expanded(
+            child: TextField(
+              controller: _searchController,
+              onChanged: (v) => setState(() => _query = v),
+              decoration: InputDecoration(
+                hintText: translate('Search device name or ID'),
+                border: InputBorder.none,
+                isDense: true,
+              ),
+              style: TextStyle(fontSize: 13, color: theme.text),
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -201,16 +253,17 @@ class _UuiDevicesPageState extends State<UuiDevicesPage> {
             icon: Icons.sort_by_alpha, value: 'sort_name'),
         UuiMobileOption(translate('Sort by online status'),
             icon: Icons.wifi, value: 'sort_online'),
-        UuiMobileOption(translate('Group management'),
-            icon: Icons.groups_outlined, value: 'group'),
       ],
     ).then((picked) {
+      if (!mounted || picked == null) return;
       if (picked == 'search') {
         _searchController.clear();
         setState(() => _query = '');
         FocusScope.of(context).unfocus();
-      } else if (picked != null) {
-        uuiMobileToast(translate('All devices'));
+      } else if (picked == 'sort_name') {
+        setState(() => _sort = _DeviceSort.name);
+      } else if (picked == 'sort_online') {
+        setState(() => _sort = _DeviceSort.online);
       }
     });
   }
@@ -439,14 +492,7 @@ void uuiMobileGoTab(UuiMobileTab tab) {
 }
 
 bool _tabMatches(PageShape page, UuiMobileTab tab) {
-  switch (tab) {
-    case UuiMobileTab.devices:
-      return page is UuiDevicesPage || page.title == translate('Devices');
-    case UuiMobileTab.assist:
-      return page.title == translate('Assist');
-    case UuiMobileTab.service:
-      return page.title == translate('Service');
-    case UuiMobileTab.settings:
-      return page.title == translate('Settings');
-  }
+  final id = page.tabId;
+  if (id != null) return id == tab;
+  return tab == UuiMobileTab.devices && page is UuiDevicesPage;
 }

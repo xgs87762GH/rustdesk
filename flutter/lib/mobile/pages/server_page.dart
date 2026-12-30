@@ -34,6 +34,9 @@ class ServerPage extends StatefulWidget implements PageShape {
   ServerPage({Key? key}) : super(key: key);
 
   @override
+  UuiMobileTab? get tabId => UuiMobileTab.service;
+
+  @override
   State<StatefulWidget> createState() => _ServerPageState();
 }
 

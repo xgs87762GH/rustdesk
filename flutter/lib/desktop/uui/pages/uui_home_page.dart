@@ -7,14 +7,13 @@ import 'package:flutter_hbb/desktop/uui/navigation.dart';
 import 'package:flutter_hbb/desktop/uui/service_state.dart';
 import 'package:flutter_hbb/desktop/uui/theme.dart';
 import 'package:flutter_hbb/desktop/uui/widgets/hero.dart';
-import 'package:flutter_hbb/desktop/uui/widgets/quick_launch.dart';
 import 'package:flutter_hbb/models/peer_model.dart';
 
 import '../../../common.dart';
 
-/// Desktop UU home view: Hero device preview + 6 quick strip actions +
-/// Quick launch. There is no quick-connect field or local ID/password here —
-/// those live under the "开始协助" sidebar view, matching the prototype.
+/// Desktop UU home view: Hero device preview + quick strip actions. There is
+/// no quick-connect field or local ID/password here — those live under the
+/// "开始协助" sidebar view, matching the prototype.
 class UuiHomePage extends StatefulWidget {
   const UuiHomePage({Key? key}) : super(key: key);
 
@@ -113,31 +112,12 @@ class _UuiHomePageState extends State<UuiHomePage> {
                             localName: _localName(),
                             localPlatform: _localPlatform(),
                             onEnter: () => _onEnter(peer),
-                            onMore: () {
-                              final box =
-                                  context.findRenderObject() as RenderBox?;
-                              final anchor = box?.localToGlobal(
-                                      Offset(box.size.width - 26, 34)) ??
-                                  Offset.zero;
-                              uuiShowHeroMore(context, anchor, peer?.id);
-                            },
+                            onMore: (anchorCtx) =>
+                                uuiShowHeroMore(anchorCtx, peer?.id),
                           ),
                           _quickStrip(theme, peer),
                         ],
                       ),
-                    ),
-                    const SizedBox(height: 16),
-                    UuiQuickLaunchCard(
-                      onLaunch: (app) {
-                        final target = peer;
-                        if (target == null) {
-                          uuiDesktopView.value = UuiDesktopView.assist;
-                          uuiToast('${translate('Quick launch')} · $app');
-                          return;
-                        }
-                        uuiConnect(context, target.id);
-                        uuiToast('${translate('Quick launch')} · $app');
-                      },
                     ),
                   ],
                 ),
@@ -216,7 +196,7 @@ class _UuiHomePageState extends State<UuiHomePage> {
                     Icons.desktop_windows_outlined,
                     translate('Remote Desktop'),
                     () => _onQuickAction('desktop', peer),
-                    badge: 'NEW'),
+                    badge: translate('NEW')),
                 _vDivider(theme),
                 if (!isViewCameraMenuHidden()) ...[
                   tile(Icons.videocam_outlined, translate('View camera'),
@@ -233,13 +213,12 @@ class _UuiHomePageState extends State<UuiHomePage> {
                       () => _onQuickAction('tunnel', peer)),
                   _vDivider(theme),
                 ],
-                tile(Icons.apps_outlined, translate('More'), () {
-                  final box = context.findRenderObject() as RenderBox?;
-                  final anchor =
-                      box?.localToGlobal(Offset(box.size.width - 40, 180)) ??
-                          Offset.zero;
-                  uuiShowQuickStripMore(context, anchor, peer?.id ?? '');
-                }),
+                Builder(
+                  builder: (tileCtx) => tile(
+                      Icons.apps_outlined, translate('More'), () {
+                    uuiShowQuickStripMore(tileCtx, peer?.id ?? '');
+                  }),
+                ),
               ],
             ),
           ),

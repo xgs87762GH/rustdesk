@@ -29,20 +29,3 @@ String uuiSettingsTabLabelKey(SettingsTabKey key) {
       return 'About';
   }
 }
-
-/// Vertical navigation groups shown in the settings sidebar.
-const Map<String, List<SettingsTabKey>> uuiSettingsTabGroups = {
-  'Common': [
-    SettingsTabKey.account,
-    SettingsTabKey.general,
-    SettingsTabKey.display,
-  ],
-  'Connection': [
-    SettingsTabKey.safety,
-    SettingsTabKey.network,
-  ],
-  'Devices': [
-    SettingsTabKey.printer,
-    SettingsTabKey.about,
-  ],
-};

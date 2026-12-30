@@ -88,20 +88,21 @@ class UuiMobileCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = UuiMobileTheme.of(context);
-    final box = Container(
-      padding: padding,
-      decoration: BoxDecoration(
-        color: theme.panel,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: theme.line),
-      ),
-      child: child,
-    );
-    if (onTap == null) return box;
-    return InkWell(
-      onTap: onTap,
+    final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.circular(16),
-      child: box,
+      side: BorderSide(color: theme.line),
+    );
+    final content = Container(padding: padding, child: child);
+    // Material + InkWell (instead of a decorated Container) so the ink ripple
+    // is painted on top of the card background rather than hidden under it.
+    if (onTap == null) {
+      return Material(color: theme.panel, shape: shape, child: content);
+    }
+    return Material(
+      color: theme.panel,
+      shape: shape,
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(onTap: onTap, child: content),
     );
   }
 }

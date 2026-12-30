@@ -10,7 +10,7 @@ class UuiHeroCard extends StatelessWidget {
   final String localName;
   final String localPlatform;
   final VoidCallback onEnter;
-  final VoidCallback onMore;
+  final void Function(BuildContext anchorContext) onMore;
 
   const UuiHeroCard({
     Key? key,
@@ -94,20 +94,26 @@ class UuiHeroCard extends StatelessWidget {
             Positioned(
               right: 10,
               top: 8,
-              child: InkWell(
-                borderRadius: BorderRadius.circular(6),
-                onTap: onMore,
-                child: Container(
-                  width: 26,
-                  height: 26,
-                  decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.22),
+              child: Builder(
+                builder: (btnCtx) => Tooltip(
+                  message: translate('More'),
+                  child: InkWell(
                     borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: Colors.white.withOpacity(0.2)),
+                    onTap: () => onMore(btnCtx),
+                    child: Container(
+                      width: 26,
+                      height: 26,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.22),
+                        borderRadius: BorderRadius.circular(6),
+                        border:
+                            Border.all(color: Colors.white.withOpacity(0.2)),
+                      ),
+                      alignment: Alignment.center,
+                      child: const Icon(Icons.more_vert,
+                          color: Colors.white, size: 16),
+                    ),
                   ),
-                  alignment: Alignment.center,
-                  child: const Icon(Icons.more_vert,
-                      color: Colors.white, size: 16),
                 ),
               ),
             ),

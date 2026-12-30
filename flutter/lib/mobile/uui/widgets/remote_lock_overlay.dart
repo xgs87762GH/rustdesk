@@ -6,10 +6,11 @@ import 'package:get/get.dart';
 import '../../../common.dart';
 import '../../../models/model.dart';
 import '../../../models/platform_model.dart';
+import '../utils/date.dart';
 
 /// Mobile remote-control "lock screen" overlay, aligned to the mobile UU
-/// prototype: big clock + date + "点击以使用指纹解锁电脑" pill drawn over the
-/// remote canvas while the controlled side sits on its lock / logon screen.
+/// prototype: big clock + date + "发送 Ctrl+Alt+Del" pill drawn over the remote
+/// canvas while the controlled side sits on its lock / logon screen.
 ///
 /// The vertical tool bar (操作 / 键盘 / 显示桌面 / 展示所有窗口) is rendered by
 /// [RemoteToolsBar] on top of this overlay.
@@ -25,12 +26,20 @@ class UuiRemoteLockOverlay extends StatefulWidget {
 class _UuiRemoteLockOverlayState extends State<UuiRemoteLockOverlay> {
   Timer? _ticker;
   DateTime _now = DateTime.now();
+  String _lang = '';
 
   @override
   void initState() {
     super.initState();
-    _ticker = Timer.periodic(const Duration(seconds: 15), (_) {
-      if (mounted) setState(() => _now = DateTime.now());
+    _lang = bind.mainGetLocalOption(key: 'lang');
+    // The clock shows HH:mm but the minute can roll over at any second, so
+    // tick once per second instead of every 15s.
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      final now = DateTime.now();
+      // Only rebuild when the displayed minute actually changes.
+      if (now.minute == _now.minute && now.hour == _now.hour) return;
+      setState(() => _now = now);
     });
   }
 
@@ -56,8 +65,8 @@ class _UuiRemoteLockOverlayState extends State<UuiRemoteLockOverlay> {
 
   Widget _buildLock(BuildContext context) {
     final now = _now;
-    final time = _fmtClock(now);
-    final date = _formatDate(now);
+    final time = uuiFormatClock(now);
+    final date = uuiFormatDate(now, _lang);
     return Stack(
       children: [
         Positioned.fill(
@@ -140,11 +149,11 @@ class _UuiRemoteLockOverlayState extends State<UuiRemoteLockOverlay> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.fingerprint_rounded,
+                    const Icon(Icons.keyboard_alt_outlined,
                         size: 20, color: Color(0xFF2B6FF7)),
                     const SizedBox(width: 6),
                     Text(
-                      translate('Tap to unlock the computer with fingerprint'),
+                      translate('Insert Ctrl + Alt + Del'),
                       style: const TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.w600,
@@ -158,27 +167,5 @@ class _UuiRemoteLockOverlayState extends State<UuiRemoteLockOverlay> {
         ),
       ],
     );
-  }
-
-  String _fmtClock(DateTime t) {
-    String two(int v) => v.toString().padLeft(2, '0');
-    return '${two(t.hour)}:${two(t.minute)}';
-  }
-
-  String _formatDate(DateTime now) {
-    final lang = bind.mainGetLocalOption(key: 'lang');
-    if (lang.startsWith('zh') || lang.isEmpty) {
-      const weekdays = ['一', '二', '三', '四', '五', '六', '日'];
-      return '${now.month}月${now.day}日, 星期${weekdays[now.weekday - 1]}';
-    }
-    const months = [
-      'January', 'February', 'March', 'April', 'May', 'June',
-      'July', 'August', 'September', 'October', 'November', 'December'
-    ];
-    const weekdays = [
-      'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday',
-      'Sunday'
-    ];
-    return '${months[now.month - 1]} ${now.day}, ${weekdays[now.weekday - 1]}';
   }
 }

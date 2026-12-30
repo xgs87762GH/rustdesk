@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/desktop/uui/settings_tabs.dart';
 import 'package:flutter_hbb/desktop/uui/theme.dart';
@@ -112,11 +113,32 @@ class UuiSettingsSearch extends StatefulWidget {
 
 class _UuiSettingsSearchState extends State<UuiSettingsSearch> {
   TextEditingController? _fieldController;
+  FocusNode? _fieldFocusNode;
   List<(String, SettingsTabKey)> _lastHits = const [];
 
   @override
+  void initState() {
+    super.initState();
+    HardwareKeyboard.instance.addHandler(_handleGlobalKey);
+  }
+
+  /// Ctrl+K / ⌘+K focuses the settings search field (matches the hint icon).
+  bool _handleGlobalKey(KeyEvent event) {
+    if (event is! KeyDownEvent) return false;
+    if (event.logicalKey != LogicalKeyboardKey.keyK) return false;
+    final keyboard = HardwareKeyboard.instance;
+    if (!keyboard.isControlPressed && !keyboard.isMetaPressed) return false;
+    final node = _fieldFocusNode;
+    if (node == null || node.context == null) return false;
+    node.requestFocus();
+    return true;
+  }
+
+  @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_handleGlobalKey);
     _fieldController = null;
+    _fieldFocusNode = null;
     super.dispose();
   }
 
@@ -157,6 +179,7 @@ class _UuiSettingsSearchState extends State<UuiSettingsSearch> {
         fieldViewBuilder:
             (context, textEditingController, focusNode, onFieldSubmitted) {
           _fieldController = textEditingController;
+          _fieldFocusNode = focusNode;
           return TextField(
             controller: textEditingController,
             focusNode: focusNode,
@@ -175,8 +198,11 @@ class _UuiSettingsSearchState extends State<UuiSettingsSearch> {
                   Icon(Icons.search_rounded, size: 18, color: theme.muted),
               prefixIconConstraints:
                   const BoxConstraints(minWidth: 40, minHeight: 40),
-              suffixIcon: Icon(Icons.keyboard_command_key_rounded,
-                  size: 16, color: theme.muted),
+              suffixIcon: Tooltip(
+                message: isMacOS ? '⌘K' : 'Ctrl+K',
+                child: Icon(Icons.keyboard_command_key_rounded,
+                    size: 16, color: theme.muted),
+              ),
               suffixIconConstraints:
                   const BoxConstraints(minWidth: 40, minHeight: 40),
             ),

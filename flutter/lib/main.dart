@@ -530,7 +530,7 @@ class _AppState extends State<App> with WidgetsBindingObserver {
               ? (context, child) => AccessibilityListener(
                     child: MediaQuery(
                       data: MediaQuery.of(context).copyWith(
-                        textScaler: TextScaler.linear(1.0),
+                        textScaler: _mobileTextScaler(context),
                       ),
                       child: child ?? Container(),
                     ),
@@ -554,10 +554,22 @@ class _AppState extends State<App> with WidgetsBindingObserver {
   }
 }
 
+/// Text scale for mobile: keep the system accessibility scale but cap it so
+/// the dense UUI cards / toolbars do not overflow. Desktop layouts are
+/// pixel-tuned and stay at 1.0.
+const double _kMobileMaxTextScale = 1.3;
+
+TextScaler _mobileTextScaler(BuildContext context) {
+  return MediaQuery.textScalerOf(context).clamp(
+    minScaleFactor: 1.0,
+    maxScaleFactor: _kMobileMaxTextScale,
+  );
+}
+
 Widget _keepScaleBuilder(BuildContext context, Widget? child) {
   return MediaQuery(
     data: MediaQuery.of(context).copyWith(
-      textScaler: TextScaler.linear(1.0),
+      textScaler: isMobile ? _mobileTextScaler(context) : TextScaler.noScaling,
     ),
     child: child ?? Container(),
   );

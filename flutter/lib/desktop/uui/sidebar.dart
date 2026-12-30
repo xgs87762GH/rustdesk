@@ -73,7 +73,6 @@ class _UuiSidebarState extends State<UuiSidebar> {
   int? _tabIndexFor(UuiDesktopView view) {
     switch (view) {
       case UuiDesktopView.recent:
-      case UuiDesktopView.allDevices:
         return 0;
       case UuiDesktopView.favorites:
         return 1;
@@ -84,6 +83,8 @@ class _UuiSidebarState extends State<UuiSidebar> {
       case UuiDesktopView.accessible:
         return 4;
       default:
+        // "All devices" is an aggregated view, not a peer tab: syncing it to
+        // tab 0 would clobber the persisted recent-tab index.
         return null;
     }
   }
@@ -362,7 +363,17 @@ class _UuiSidebarState extends State<UuiSidebar> {
     return peer.getId();
   }
 
+  int _cachedDeviceCount = 0;
+  DateTime _cachedDeviceCountAt = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// Device count across every source, memoized briefly so rebuilds don't walk
+  /// all five peer models each frame.
   int _deviceCount() {
+    final now = DateTime.now();
+    if (now.difference(_cachedDeviceCountAt) <
+        const Duration(milliseconds: 500)) {
+      return _cachedDeviceCount;
+    }
     final seen = <String>{};
     for (final source in [
       gFFI.recentPeersModel.peers,
@@ -375,7 +386,9 @@ class _UuiSidebarState extends State<UuiSidebar> {
         if (p.id.isNotEmpty && !uuiIsLocalPeer(p.id)) seen.add(p.id);
       }
     }
-    return seen.length;
+    _cachedDeviceCount = seen.length;
+    _cachedDeviceCountAt = now;
+    return _cachedDeviceCount;
   }
 
   Widget _deviceTile(

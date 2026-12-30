@@ -28,38 +28,40 @@ class UuiSelect extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = UuiTheme.of(context);
+    final count =
+        keys.length < values.length ? keys.length : values.length;
     var index = keys.indexOf(initialKey);
-    if (index < 0 || index >= values.length) index = 0;
-    final current = values.isEmpty ? null : values[index];
-    final usable = enabled && onChanged != null && values.isNotEmpty;
-    final items = values
-        .map<DropdownMenuItem<String>>(
-          (v) => DropdownMenuItem<String>(
-            value: v,
-            child: Text(
-              v,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 13.5,
-                color: usable ? theme.text : theme.muted,
-              ),
+    if (index < 0 || index >= count) index = 0;
+    // Use the unique option key as the dropdown value (display text can repeat
+    // across languages); the label is only for presentation.
+    final currentKey = count == 0 ? null : keys[index];
+    final usable = enabled && onChanged != null && count > 0;
+    final items = [
+      for (var i = 0; i < count; i++)
+        DropdownMenuItem<String>(
+          value: keys[i],
+          child: Text(
+            values[i],
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 13.5,
+              color: usable ? theme.text : theme.muted,
             ),
           ),
-        )
-        .toList();
+        ),
+    ];
     return DropdownButton2<String>(
       isExpanded: true,
-      value: current,
+      value: currentKey,
       hint: hint == null
           ? null
           : Text(hint!, style: TextStyle(fontSize: 13.5, color: theme.muted)),
       items: items,
       onChanged: usable
           ? (value) {
-              if (value == null || value == current) return;
-              final newKey = keys[values.indexOf(value)];
-              onChanged!(newKey);
+              if (value == null || value == currentKey) return;
+              onChanged!(value);
             }
           : null,
       buttonStyleData: ButtonStyleData(
@@ -99,16 +101,16 @@ class UuiSelect extends StatelessWidget {
           ],
         ),
         scrollbarTheme: ScrollbarThemeData(
-          thumbVisibility: const MaterialStatePropertyAll(true),
-          thickness: const MaterialStatePropertyAll(6),
+          thumbVisibility: const WidgetStatePropertyAll(true),
+          thickness: const WidgetStatePropertyAll(6),
           radius: const Radius.circular(3),
-          thumbColor: MaterialStatePropertyAll(theme.borderStrong),
+          thumbColor: WidgetStatePropertyAll(theme.borderStrong),
         ),
       ),
       menuItemStyleData: MenuItemStyleData(
         height: 40,
         padding: const EdgeInsets.symmetric(horizontal: 12),
-        overlayColor: MaterialStateProperty.all(theme.hover),
+        overlayColor: WidgetStateProperty.all(theme.hover),
       ),
     );
   }
@@ -169,17 +171,14 @@ class UuiToggleTile extends StatelessWidget {
                   ),
                 ),
               ),
-              Transform.scale(
-                scale: 0.82,
-                child: Switch(
-                  value: value,
-                  onChanged: onChanged,
-                  activeColor: Colors.white,
-                  activeTrackColor: theme.accent,
-                  inactiveThumbColor: Colors.white,
-                  inactiveTrackColor: theme.switchOff,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
+              Switch(
+                value: value,
+                onChanged: onChanged,
+                activeColor: Colors.white,
+                activeTrackColor: theme.accent,
+                inactiveThumbColor: Colors.white,
+                inactiveTrackColor: theme.switchOff,
+                materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
               ),
             ],
           ),

@@ -41,32 +41,46 @@ bool uuiIsLocalPeer(String id) {
 /// Keeps the service option, the core connection status and the local ID in
 /// sync. The old desktop connection page owned `stateGlobal.svcStatus`; after
 /// the UUI rewrite, this periodic sync is the single owner of that state.
+///
+/// Polls every 2s (instead of 1s) and guards against overlapping async ticks;
+/// the local ID changes rarely, so it is only refreshed every 5th tick.
 Timer uuiStartServiceSync() {
   final rx = uuiSvcStopped();
-  return periodic_immediate(const Duration(seconds: 1), () async {
-    final v = await mainGetBoolOption(kOptionStopService);
-    if (v != rx.value) {
-      rx.value = v;
-    }
+  var inFlight = false;
+  var ticks = 0;
+  return periodic_immediate(const Duration(seconds: 2), () async {
+    if (inFlight) return;
+    inFlight = true;
     try {
-      final status =
-          jsonDecode(await bind.mainGetConnectStatus()) as Map<String, dynamic>;
-      final statusNum = status['status_num'] as int;
-      if (statusNum == 0) {
-        stateGlobal.svcStatus.value = SvcStatus.connecting;
-      } else if (statusNum == 1) {
-        stateGlobal.svcStatus.value = SvcStatus.ready;
-      } else {
-        stateGlobal.svcStatus.value = SvcStatus.notReady;
+      final v = await mainGetBoolOption(kOptionStopService);
+      if (v != rx.value) {
+        rx.value = v;
       }
       try {
-        stateGlobal.videoConnCount.value = status['video_conn_count'] as int;
+        final status = jsonDecode(await bind.mainGetConnectStatus())
+            as Map<String, dynamic>;
+        final statusNum = status['status_num'] as int;
+        if (statusNum == 0) {
+          stateGlobal.svcStatus.value = SvcStatus.connecting;
+        } else if (statusNum == 1) {
+          stateGlobal.svcStatus.value = SvcStatus.ready;
+        } else {
+          stateGlobal.svcStatus.value = SvcStatus.notReady;
+        }
+        try {
+          stateGlobal.videoConnCount.value = status['video_conn_count'] as int;
+        } catch (_) {}
       } catch (_) {}
-      final myId = _normalizedId(await bind.mainGetMyId());
-      if (myId != uuiLocalId.value) {
-        uuiLocalId.value = myId;
+      ticks++;
+      if (uuiLocalId.value.isEmpty || ticks % 5 == 1) {
+        final myId = _normalizedId(await bind.mainGetMyId());
+        if (myId != uuiLocalId.value) {
+          uuiLocalId.value = myId;
+        }
       }
-    } catch (_) {}
+    } finally {
+      inFlight = false;
+    }
   });
 }
 

@@ -10,6 +10,9 @@ import '../../../common.dart';
 import '../../../models/ab_model.dart';
 import '../../../models/platform_model.dart';
 
+/// Sort modes for the "All devices" table.
+enum _UuiPeerSort { name, status, id }
+
 /// Device list views driven by the desktop sidebar (recent / favorites /
 /// discovered / address book / accessible / all devices).
 ///
@@ -27,6 +30,8 @@ class UuiDeviceListPage extends StatefulWidget {
 }
 
 class _UuiDeviceListPageState extends State<UuiDeviceListPage> {
+  _UuiPeerSort _sort = _UuiPeerSort.name;
+
   @override
   void initState() {
     super.initState();
@@ -46,6 +51,20 @@ class _UuiDeviceListPageState extends State<UuiDeviceListPage> {
   }
 
   bool _isRemotePeer(Peer peer) => !uuiIsLocalPeer(peer.id);
+
+  bool _matchesQuery(Peer peer) {
+    final query = peerSearchTextController.text.trim().toLowerCase();
+    if (query.isEmpty) return true;
+    return '${peer.alias} ${peer.hostname} ${peer.username} ${peer.id} ${peer.tags.join(' ')}'
+        .toLowerCase()
+        .contains(query);
+  }
+
+  String _peerName(Peer peer) => peer.alias.isNotEmpty
+      ? peer.alias
+      : peer.hostname.isNotEmpty
+          ? peer.hostname
+          : peer.getId();
 
   String _title() {
     switch (widget.view) {
@@ -93,10 +112,57 @@ class _UuiDeviceListPageState extends State<UuiDeviceListPage> {
     uuiToast(translate('Refresh'));
   }
 
+  Future<void> _showSortMenu(BuildContext anchorContext) async {
+    final picked = await showUuiPopupAt<_UuiPeerSort>(anchorContext, [
+      UuiMenuItem(translate('Name'),
+          value: _UuiPeerSort.name, icon: Icons.sort_by_alpha_rounded),
+      UuiMenuItem(translate('Status'),
+          value: _UuiPeerSort.status, icon: Icons.circle_outlined),
+      UuiMenuItem(translate('ID'),
+          value: _UuiPeerSort.id, icon: Icons.tag_rounded),
+    ]);
+    if (picked == null || picked == _sort) return;
+    setState(() => _sort = picked);
+  }
+
+  String _sortLabel() {
+    switch (_sort) {
+      case _UuiPeerSort.name:
+        return translate('Name');
+      case _UuiPeerSort.status:
+        return translate('Status');
+      case _UuiPeerSort.id:
+        return translate('ID');
+    }
+  }
+
+  void _sortPeers(List<Peer> peers) {
+    switch (_sort) {
+      case _UuiPeerSort.name:
+        peers.sort((a, b) => _peerName(a)
+            .toLowerCase()
+            .compareTo(_peerName(b).toLowerCase()));
+        break;
+      case _UuiPeerSort.status:
+        peers.sort((a, b) {
+          if (a.online == b.online) {
+            return _peerName(a)
+                .toLowerCase()
+                .compareTo(_peerName(b).toLowerCase());
+          }
+          return a.online ? -1 : 1;
+        });
+        break;
+      case _UuiPeerSort.id:
+        peers.sort((a, b) => a.getId().compareTo(b.getId()));
+        break;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = UuiTheme.of(context);
-    return SingleChildScrollView(
+    return Padding(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
       child: Center(
         child: ConstrainedBox(
@@ -136,13 +202,16 @@ class _UuiDeviceListPageState extends State<UuiDeviceListPage> {
                       ),
                     ),
                     UuiPill('↻ ${translate('Refresh')}', onTap: _refresh),
-                    UuiPill('⇅ ${translate('Sort')}', onTap: () {
-                      uuiToast(translate('Sort'));
-                    }),
+                    Builder(
+                      builder: (btnCtx) => UuiPill(
+                        '⇅ ${translate('Sort')}: ${_sortLabel()}',
+                        onTap: () => _showSortMenu(btnCtx),
+                      ),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 14),
-                _buildListView(),
+                Expanded(child: _buildListView()),
               ],
             ),
           ),
@@ -152,22 +221,61 @@ class _UuiDeviceListPageState extends State<UuiDeviceListPage> {
   }
 
   Widget _buildListView() {
+    // embedded: false so the peer views own a lazy, virtualized ListView
+    // (embedded: true used shrinkWrap + non-scrollable physics inside the
+    // page's scroll view, building every card up front).
     switch (widget.view) {
       case UuiDesktopView.recent:
-        return RecentPeersView(embedded: true, peerFilter: _isRemotePeer);
+        return RecentPeersView(embedded: false, peerFilter: _isRemotePeer);
       case UuiDesktopView.favorites:
-        return FavoritePeersView(embedded: true, peerFilter: _isRemotePeer);
+        return FavoritePeersView(embedded: false, peerFilter: _isRemotePeer);
       case UuiDesktopView.discovered:
-        return DiscoveredPeersView(embedded: true, peerFilter: _isRemotePeer);
+        return DiscoveredPeersView(embedded: false, peerFilter: _isRemotePeer);
       case UuiDesktopView.addressBook:
-        return AddressBookPeersView(embedded: true, peerFilter: _isRemotePeer);
+        return AddressBookPeersView(
+            embedded: false, peerFilter: _isRemotePeer);
       case UuiDesktopView.accessible:
-        return MyGroupPeerView(embedded: true, peerFilter: _isRemotePeer);
+        return MyGroupPeerView(embedded: false, peerFilter: _isRemotePeer);
       case UuiDesktopView.allDevices:
         return _allDevicesTable();
       default:
-        return RecentPeersView(embedded: true, peerFilter: _isRemotePeer);
+        return RecentPeersView(embedded: false, peerFilter: _isRemotePeer);
     }
+  }
+
+  /// Peers belonging to the current sidebar view (remote peers only, matching
+  /// the search box).
+  List<Peer> _viewPeers() {
+    final List<Peer> source;
+    switch (widget.view) {
+      case UuiDesktopView.recent:
+        source = gFFI.recentPeersModel.peers;
+        break;
+      case UuiDesktopView.favorites:
+        source = gFFI.favoritePeersModel.peers;
+        break;
+      case UuiDesktopView.discovered:
+        source = gFFI.lanPeersModel.peers;
+        break;
+      case UuiDesktopView.addressBook:
+        source = gFFI.abModel.peersModel.peers;
+        break;
+      case UuiDesktopView.accessible:
+        source = gFFI.groupModel.peersModel.peers;
+        break;
+      default:
+        return _allPeers();
+    }
+    final seen = <String>{};
+    final result = <Peer>[];
+    for (final peer in source) {
+      if (peer.id.isEmpty || seen.contains(peer.id)) continue;
+      if (!_isRemotePeer(peer) || !_matchesQuery(peer)) continue;
+      seen.add(peer.id);
+      result.add(peer);
+    }
+    _sortPeers(result);
+    return result;
   }
 
   List<Peer> _allPeers() {
@@ -182,22 +290,16 @@ class _UuiDeviceListPageState extends State<UuiDeviceListPage> {
     ]) {
       for (final peer in source) {
         if (peer.id.isEmpty || seen.contains(peer.id)) continue;
-        if (uuiIsLocalPeer(peer.id)) continue;
+        if (!_isRemotePeer(peer) || !_matchesQuery(peer)) continue;
         seen.add(peer.id);
         result.add(peer);
       }
     }
-    final query = peerSearchTextController.text.trim().toLowerCase();
-    if (query.isEmpty) return result;
-    return result
-        .where((p) =>
-            '${p.alias} ${p.hostname} ${p.username} ${p.id} ${p.tags.join(' ')}'
-                .toLowerCase()
-                .contains(query))
-        .toList();
+    _sortPeers(result);
+    return result;
   }
 
-  int _deviceCount() => _allPeers().length;
+  int _deviceCount() => _viewPeers().length;
 
   Widget _allDevicesTable() {
     final theme = UuiTheme.of(context);
@@ -211,13 +313,11 @@ class _UuiDeviceListPageState extends State<UuiDeviceListPage> {
         ),
       );
     }
-    return Column(
-      children: peers.map((peer) {
-        final name = peer.alias.isNotEmpty
-            ? peer.alias
-            : peer.hostname.isNotEmpty
-                ? peer.hostname
-                : peer.getId();
+    return ListView.builder(
+      padding: EdgeInsets.zero,
+      itemCount: peers.length,
+      itemBuilder: (context, index) {
+        final peer = peers[index];
         return Container(
           padding: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(
@@ -231,7 +331,7 @@ class _UuiDeviceListPageState extends State<UuiDeviceListPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(name,
+                    Text(_peerName(peer),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -251,24 +351,24 @@ class _UuiDeviceListPageState extends State<UuiDeviceListPage> {
                   small: true,
                   onPressed: () => uuiConnect(context, peer.id)),
               const SizedBox(width: 6),
-              InkWell(
-                onTap: () {
-                  final box = context.findRenderObject() as RenderBox?;
-                  final anchor =
-                      box?.localToGlobal(Offset(box.size.width - 30, 60)) ??
-                          Offset.zero;
-                  uuiShowQuickStripMore(context, anchor, peer.id);
-                },
-                borderRadius: BorderRadius.circular(6),
-                child: Padding(
-                  padding: const EdgeInsets.all(6),
-                  child: Icon(Icons.more_vert, size: 16, color: theme.muted),
+              Builder(
+                builder: (btnCtx) => Tooltip(
+                  message: translate('More'),
+                  child: InkWell(
+                    onTap: () => uuiShowQuickStripMore(btnCtx, peer.id),
+                    borderRadius: BorderRadius.circular(6),
+                    child: Padding(
+                      padding: const EdgeInsets.all(6),
+                      child:
+                          Icon(Icons.more_vert, size: 16, color: theme.muted),
+                    ),
+                  ),
                 ),
               ),
             ],
           ),
         );
-      }).toList(),
+      },
     );
   }
 }

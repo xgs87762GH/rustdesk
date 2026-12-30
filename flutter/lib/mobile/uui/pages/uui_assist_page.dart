@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_hbb/mobile/uui/navigation.dart';
 import 'package:flutter_hbb/mobile/uui/theme.dart';
-import 'package:get/get.dart';
 
 import '../../../common.dart';
 import '../../pages/home_page.dart';
+import '../../pages/scan_page.dart';
 
 /// Mobile "远程协助" tab, aligned to the mobile UU prototype. No default
 /// anti-fraud warning / countdown on start — connects directly.
@@ -18,6 +19,9 @@ class UuiAssistPage extends StatefulWidget implements PageShape {
 
   @override
   final List<Widget> appBarActions = [];
+
+  @override
+  UuiMobileTab? get tabId => UuiMobileTab.assist;
 
   @override
   State<UuiAssistPage> createState() => _UuiAssistPageState();
@@ -52,6 +56,14 @@ class _UuiAssistPageState extends State<UuiAssistPage> {
     _idController.removeListener(_onIdChanged);
     _idController.dispose();
     super.dispose();
+  }
+
+  Future<void> _scanPeer() async {
+    final id = await Navigator.of(context).push<String>(
+      MaterialPageRoute(builder: (_) => const ScanPage(peerMode: true)),
+    );
+    if (!mounted || id == null || id.isEmpty) return;
+    setState(() => _idController.text = id);
   }
 
   void _startRemoteControl() {
@@ -91,7 +103,8 @@ class _UuiAssistPageState extends State<UuiAssistPage> {
             ),
             IconButton(
               icon: Icon(Icons.qr_code_scanner_rounded, color: theme.secondary),
-              onPressed: () => uuiMobileToast(translate('Scan device QR code')),
+              tooltip: translate('Scan QR'),
+              onPressed: _scanPeer,
             ),
           ],
         ),
@@ -117,7 +130,8 @@ class _UuiAssistPageState extends State<UuiAssistPage> {
               const SizedBox(height: 6),
               TextField(
                 controller: _idController,
-                keyboardType: TextInputType.number,
+                keyboardType: TextInputType.text,
+                textInputAction: TextInputAction.go,
                 onSubmitted: (_) => _startRemoteControl(),
                 decoration: InputDecoration(
                   hintText: translate('Enter device ID'),
@@ -140,24 +154,6 @@ class _UuiAssistPageState extends State<UuiAssistPage> {
                   icon: Icons.support_agent_rounded,
                   enabled: _idController.text.trim().isNotEmpty,
                   onTap: _startRemoteControl),
-              const SizedBox(height: 14),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  InkWell(
-                    onTap: () => uuiMobileToast(translate('Recent sessions')),
-                    child: Text(translate('Recent sessions'),
-                        style: TextStyle(fontSize: 12, color: theme.accent)),
-                  ),
-                  Container(width: 1, height: 12, color: theme.line)
-                      .marginSymmetric(horizontal: 12),
-                  InkWell(
-                    onTap: () => uuiMobileToast(translate('Favorite devices')),
-                    child: Text(translate('Favorite devices'),
-                        style: TextStyle(fontSize: 12, color: theme.accent)),
-                  ),
-                ],
-              ),
             ],
           ),
         ),
