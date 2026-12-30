@@ -1348,8 +1348,9 @@ jobs:
           #   Library not loaded: @rpath/FlutterMacOS.framework/Versions/A/FlutterMacOS
           #   mapping process and mapped file (non-platform) have different Team IDs
           # Re-sign every Mach-O bottom-up with one consistent ad-hoc identity before
-          # packaging (same effect as `codesign --force --deep --sign -`, but explicit
-          # and verified) so the DMG launches on a clean machine without re-signing.
+          # packaging, and for ad-hoc builds also opt the app out of library
+          # validation (ad-hoc signatures carry no Team ID, so hardened runtime
+          # would otherwise still reject the bundled frameworks).
           xattr -cr "$APP" || true
           bash ./.github/scripts/sign-macos-app.sh "$APP" - ./flutter/macos/Runner/Release.entitlements
           codesign --verify --deep --strict --verbose=2 "$APP"
@@ -1364,6 +1365,15 @@ jobs:
           fw_team="$(codesign -dv --verbose=4 "$APP/Contents/Frameworks/FlutterMacOS.framework" 2>&1 | sed -n 's/^TeamIdentifier=//p' | head -n 1)"
           if [ "$app_team" != "$fw_team" ]; then
             echo "::error::TeamIdentifier mismatch: app='$app_team' FlutterMacOS='$fw_team'"
+            exit 1
+          fi
+          # Ad-hoc signatures have no Team ID, so hardened runtime + library
+          # validation would still reject FlutterMacOS.framework at launch unless
+          # the app opts out of library validation.
+          lv_disabled="$(codesign -d --entitlements :- "$APP" 2>/dev/null \
+            | plutil -extract 'com\.apple\.security\.cs\.disable-library-validation' raw - 2>/dev/null || true)"
+          if [ "$lv_disabled" != "true" ]; then
+            echo "::error::Ad-hoc app is missing com.apple.security.cs.disable-library-validation; dyld will reject FlutterMacOS.framework at launch"
             exit 1
           fi
           CREATE_DMG="$(command -v create-dmg)"
