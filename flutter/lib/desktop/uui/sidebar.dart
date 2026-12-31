@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_hbb/common/widgets/peer_platform_icon.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/uui/navigation.dart';
 import 'package:flutter_hbb/desktop/uui/service_state.dart';
@@ -16,8 +17,15 @@ import '../../common.dart';
 /// IMPORTANT: This sidebar is ALWAYS present at full width on desktop. It must
 /// never collapse into an icon rail or a bottom navigation bar — those are
 /// mobile patterns and must not leak into the desktop UI.
+///
+/// The only exception is `incoming-only` deployments (`--conn-type incoming`):
+/// such clients are not allowed to initiate any outgoing connection, so the
+/// remote-device groups are hidden and only the local-info ("Start assist") and
+/// settings entries remain.
 class UuiSidebar extends StatefulWidget {
-  const UuiSidebar({Key? key}) : super(key: key);
+  final bool incomingOnly;
+
+  const UuiSidebar({Key? key, this.incomingOnly = false}) : super(key: key);
 
   @override
   State<UuiSidebar> createState() => _UuiSidebarState();
@@ -118,65 +126,75 @@ class _UuiSidebarState extends State<UuiSidebar> {
             Expanded(
               child: ValueListenableBuilder<UuiDesktopView>(
                 valueListenable: uuiDesktopView,
-                builder: (context, current, _) {
+                builder: (context, rawView, _) {
+                  // Incoming-only clients cannot start outgoing sessions, so the
+                  // local-info view acts as their home page.
+                  final current = widget.incomingOnly &&
+                          rawView != UuiDesktopView.settings
+                      ? UuiDesktopView.assist
+                      : rawView;
                   return SingleChildScrollView(
                     padding: const EdgeInsets.only(bottom: 8),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        _tile(
-                          theme,
-                          icon: current == UuiDesktopView.home
-                              ? Icons.home_rounded
-                              : Icons.home_outlined,
-                          label: translate('Home'),
-                          selected: current == UuiDesktopView.home,
-                          grayIcon: current != UuiDesktopView.home,
-                          onTap: () => _navigate(UuiDesktopView.home),
-                        ),
-                        _sectionHeader(
-                          theme,
-                          translate('My Devices'),
-                          expanded: _devicesExpanded,
-                          onTap: () => setState(
-                              () => _devicesExpanded = !_devicesExpanded),
-                        ),
-                        if (_devicesExpanded) ...[
-                          _remoteDeviceTiles(theme, current),
-                          // Keep the "All devices" badge live: the sidebar
-                          // itself only rebuilds on view / local-ID changes.
-                          AnimatedBuilder(
-                            animation: Listenable.merge([
-                              gFFI.recentPeersModel,
-                              gFFI.favoritePeersModel,
-                              gFFI.lanPeersModel,
-                              gFFI.abModel.peersModel,
-                              gFFI.groupModel.peersModel,
-                            ]),
-                            builder: (context, _) => _tile(
-                              theme,
-                              icon: Icons.grid_view_rounded,
-                              label: translate('All devices'),
-                              trailing: '${_deviceCount()}',
-                              selected: current == UuiDesktopView.allDevices,
-                              onTap: () =>
-                                  _navigate(UuiDesktopView.allDevices),
+                        if (!widget.incomingOnly)
+                          _tile(
+                            theme,
+                            icon: current == UuiDesktopView.home
+                                ? Icons.home_rounded
+                                : Icons.home_outlined,
+                            label: translate('Home'),
+                            selected: current == UuiDesktopView.home,
+                            grayIcon: current != UuiDesktopView.home,
+                            onTap: () => _navigate(UuiDesktopView.home),
+                          ),
+                        if (!widget.incomingOnly) ...[
+                          _sectionHeader(
+                            theme,
+                            translate('My Devices'),
+                            expanded: _devicesExpanded,
+                            onTap: () => setState(
+                                () => _devicesExpanded = !_devicesExpanded),
+                          ),
+                          if (_devicesExpanded) ...[
+                            _remoteDeviceTiles(theme, current),
+                            // Keep the "All devices" badge live: the sidebar
+                            // itself only rebuilds on view / local-ID changes.
+                            AnimatedBuilder(
+                              animation: Listenable.merge([
+                                gFFI.recentPeersModel,
+                                gFFI.favoritePeersModel,
+                                gFFI.lanPeersModel,
+                                gFFI.abModel.peersModel,
+                                gFFI.groupModel.peersModel,
+                              ]),
+                              builder: (context, _) => _tile(
+                                theme,
+                                icon: Icons.grid_view_rounded,
+                                label: translate('All devices'),
+                                trailing: '${_deviceCount()}',
+                                selected: current == UuiDesktopView.allDevices,
+                                onTap: () =>
+                                    _navigate(UuiDesktopView.allDevices),
+                              ),
                             ),
+                          ],
+                          const Padding(
+                            padding: EdgeInsets.symmetric(
+                                horizontal: 14, vertical: 8),
+                            child: Divider(height: 1),
                           ),
                         ],
-                        const Padding(
-                          padding:
-                              EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                          child: Divider(height: 1),
-                        ),
-                        _sectionHeader(
-                          theme,
-                          translate('Start assist'),
-                          expanded: _assistExpanded,
-                          onTap: () => setState(
-                              () => _assistExpanded = !_assistExpanded),
-                        ),
-                        if (_assistExpanded) ...[
+                        if (!widget.incomingOnly)
+                          _sectionHeader(
+                            theme,
+                            translate('Start assist'),
+                            expanded: _assistExpanded,
+                            onTap: () => setState(
+                                () => _assistExpanded = !_assistExpanded),
+                          ),
+                        if (!widget.incomingOnly || _assistExpanded) ...[
                           _tile(
                             theme,
                             icon: Icons.grid_view_rounded,
@@ -184,46 +202,49 @@ class _UuiSidebarState extends State<UuiSidebar> {
                             selected: current == UuiDesktopView.assist,
                             onTap: () => _navigate(UuiDesktopView.assist),
                           ),
-                          _tile(
-                            theme,
-                            icon: Icons.history_rounded,
-                            label: translate('Recent sessions'),
-                            selected: current == UuiDesktopView.recent,
-                            onTap: () => _navigate(UuiDesktopView.recent),
-                            grayIcon: true,
-                          ),
-                          _tile(
-                            theme,
-                            icon: Icons.bookmark_rounded,
-                            label: translate('Favorite devices'),
-                            selected: current == UuiDesktopView.favorites,
-                            onTap: () => _navigate(UuiDesktopView.favorites),
-                            grayIcon: true,
-                          ),
-                          _tile(
-                            theme,
-                            icon: Icons.explore_rounded,
-                            label: translate('Discovered'),
-                            selected: current == UuiDesktopView.discovered,
-                            onTap: () => _navigate(UuiDesktopView.discovered),
-                            grayIcon: true,
-                          ),
-                          _tile(
-                            theme,
-                            icon: Icons.import_contacts_rounded,
-                            label: translate('Address book'),
-                            selected: current == UuiDesktopView.addressBook,
-                            onTap: () => _navigate(UuiDesktopView.addressBook),
-                            grayIcon: true,
-                          ),
-                          _tile(
-                            theme,
-                            icon: Icons.group_rounded,
-                            label: translate('Accessible devices'),
-                            selected: current == UuiDesktopView.accessible,
-                            onTap: () => _navigate(UuiDesktopView.accessible),
-                            grayIcon: true,
-                          ),
+                          if (!widget.incomingOnly) ...[
+                            _tile(
+                              theme,
+                              icon: Icons.history_rounded,
+                              label: translate('Recent sessions'),
+                              selected: current == UuiDesktopView.recent,
+                              onTap: () => _navigate(UuiDesktopView.recent),
+                              grayIcon: true,
+                            ),
+                            _tile(
+                              theme,
+                              icon: Icons.bookmark_rounded,
+                              label: translate('Favorite devices'),
+                              selected: current == UuiDesktopView.favorites,
+                              onTap: () => _navigate(UuiDesktopView.favorites),
+                              grayIcon: true,
+                            ),
+                            _tile(
+                              theme,
+                              icon: Icons.explore_rounded,
+                              label: translate('Discovered'),
+                              selected: current == UuiDesktopView.discovered,
+                              onTap: () => _navigate(UuiDesktopView.discovered),
+                              grayIcon: true,
+                            ),
+                            _tile(
+                              theme,
+                              icon: Icons.import_contacts_rounded,
+                              label: translate('Address book'),
+                              selected: current == UuiDesktopView.addressBook,
+                              onTap: () =>
+                                  _navigate(UuiDesktopView.addressBook),
+                              grayIcon: true,
+                            ),
+                            _tile(
+                              theme,
+                              icon: Icons.group_rounded,
+                              label: translate('Accessible devices'),
+                              selected: current == UuiDesktopView.accessible,
+                              onTap: () => _navigate(UuiDesktopView.accessible),
+                              grayIcon: true,
+                            ),
+                          ],
                         ],
                       ],
                     ),
@@ -465,24 +486,7 @@ class _UuiSidebarState extends State<UuiSidebar> {
   }
 
   Widget _platformIcon(String platform, Color color, double size) {
-    IconData icon;
-    switch (platform) {
-      case kPeerPlatformMacOS:
-        icon = Icons.apple;
-        break;
-      case kPeerPlatformLinux:
-        icon = Icons.computer_rounded;
-        break;
-      case kPeerPlatformAndroid:
-        icon = Icons.android_rounded;
-        break;
-      case 'iOS':
-        icon = Icons.phone_iphone_rounded;
-        break;
-      default:
-        icon = Icons.desktop_windows_rounded;
-    }
-    return Icon(icon, size: size, color: color);
+    return Icon(uuiPlatformIcon(platform), size: size, color: color);
   }
 
   Widget _tile(

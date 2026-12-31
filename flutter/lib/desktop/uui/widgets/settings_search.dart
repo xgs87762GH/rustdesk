@@ -105,7 +105,17 @@ const List<(String, SettingsTabKey)> _kSettingsSearchEntries = [
 class UuiSettingsSearch extends StatefulWidget {
   final ValueChanged<SettingsTabKey> onSelect;
 
-  const UuiSettingsSearch({Key? key, required this.onSelect}) : super(key: key);
+  /// Categories that actually exist on this client / platform (i.e.
+  /// [DesktopSettingPage.tabKeys]). Hits pointing at a hidden category (e.g.
+  /// "Printer" on Linux, "Account" when disabled) would otherwise be listed
+  /// but silently do nothing when selected.
+  final List<SettingsTabKey>? availableTabs;
+
+  const UuiSettingsSearch({
+    Key? key,
+    required this.onSelect,
+    this.availableTabs,
+  }) : super(key: key);
 
   @override
   State<UuiSettingsSearch> createState() => _UuiSettingsSearchState();
@@ -148,13 +158,15 @@ class _UuiSettingsSearchState extends State<UuiSettingsSearch> {
       _lastHits = const [];
       return const [];
     }
+    final tabs = widget.availableTabs;
     final hits = _kSettingsSearchEntries
         .where((hit) =>
-            hit.$1.toLowerCase().contains(query) ||
-            translate(hit.$1).toLowerCase().contains(query) ||
-            translate(uuiSettingsTabLabelKey(hit.$2))
-                .toLowerCase()
-                .contains(query))
+            (tabs == null || tabs.contains(hit.$2)) &&
+            (hit.$1.toLowerCase().contains(query) ||
+                translate(hit.$1).toLowerCase().contains(query) ||
+                translate(uuiSettingsTabLabelKey(hit.$2))
+                    .toLowerCase()
+                    .contains(query)))
         .take(12)
         .toList();
     _lastHits = hits;

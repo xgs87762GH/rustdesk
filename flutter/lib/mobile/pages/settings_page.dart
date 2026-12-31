@@ -1121,7 +1121,10 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
     return ValueListenableBuilder<String?>(
       valueListenable: uuiMobileSettingsGroup,
       builder: (context, group, _) {
-        if (group == null) {
+        // A configuration change can drop a group (e.g. "security"/"enhance"
+        // only exist on Android); fall back to the hub instead of an empty
+        // sub-page.
+        if (group == null || !grouped.containsKey(group)) {
           return _buildSettingsHub(context, grouped);
         }
         return _buildSettingsGroup(context, grouped, group);

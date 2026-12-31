@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/consts.dart';
+import 'package:flutter_hbb/common/widgets/peer_platform_icon.dart';
 import 'package:flutter_hbb/common/widgets/peers_view.dart';
 import 'package:flutter_hbb/desktop/uui/actions.dart';
 import 'package:flutter_hbb/desktop/uui/navigation.dart';
@@ -366,7 +367,7 @@ class _UuiDeviceListPageState extends State<UuiDeviceListPage> {
               border: Border(bottom: BorderSide(color: theme.border))),
           child: Row(
             children: [
-              Icon(Icons.desktop_windows_outlined,
+              Icon(uuiPlatformIcon(peer.platform),
                   size: 18, color: peer.online ? theme.accent : theme.muted),
               const SizedBox(width: 10),
               Expanded(

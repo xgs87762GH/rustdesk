@@ -13,6 +13,7 @@ import 'package:flutter_hbb/desktop/uui/sidebar.dart';
 import 'package:flutter_hbb/desktop/uui/status_bar.dart';
 import 'package:flutter_hbb/desktop/uui/theme.dart';
 import 'package:flutter_hbb/desktop/uui/titlebar.dart';
+import 'package:flutter_hbb/models/platform_model.dart';
 
 /// Top-level desktop UI shell (desktop-only):
 ///
@@ -52,37 +53,47 @@ class _UuiDesktopShellState extends State<UuiDesktopShell> {
   @override
   Widget build(BuildContext context) {
     final theme = UuiTheme.of(context);
+    final incomingOnly = bind.isIncomingOnly();
     return ValueListenableBuilder<UuiDesktopView>(
       valueListenable: uuiDesktopView,
-      builder: (context, view, _) => Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          UuiTitleBar(
-            title: uuiDesktopViewTitle(view),
-            onMore: (anchorContext) => uuiShowMainMore(anchorContext),
-          ),
-          Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const UuiSidebar(),
-                Expanded(
-                  child: Container(
-                    color: theme.panelBg,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        Expanded(child: _content(view)),
-                        const UuiStatusBar(),
-                      ],
+      builder: (context, rawView, _) {
+        // Incoming-only deployments reject every outgoing connection, so the
+        // remote-device views are unreachable: everything except settings
+        // falls back to the local-info ("Start assist") view.
+        final view =
+            incomingOnly && rawView != UuiDesktopView.settings
+                ? UuiDesktopView.assist
+                : rawView;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            UuiTitleBar(
+              title: uuiDesktopViewTitle(view),
+              onMore: (anchorContext) => uuiShowMainMore(anchorContext),
+            ),
+            Expanded(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  UuiSidebar(incomingOnly: incomingOnly),
+                  Expanded(
+                    child: Container(
+                      color: theme.panelBg,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Expanded(child: _content(view)),
+                          const UuiStatusBar(),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-        ],
-      ),
+          ],
+        );
+      },
     );
   }
 

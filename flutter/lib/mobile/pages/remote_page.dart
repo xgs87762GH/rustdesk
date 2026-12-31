@@ -630,7 +630,11 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
               showKeyboard: !(isWebDesktop ||
                   gFFI.ffiModel.viewOnly ||
                   !gFFI.ffiModel.keyboard),
-              showDesktopActions: !gFFI.ffiModel.isPeerAndroid,
+              // Win+D / Win+Tab (Alt+Tab on Linux) only make sense for desktop
+              // peers; on macOS Cmd+D is "Duplicate", not "Show desktop".
+              showDesktopActions: gFFI.ffiModel.pi.platform ==
+                      kPeerPlatformWindows ||
+                  gFFI.ffiModel.pi.platform == kPeerPlatformLinux,
             ),
           ),
         ),
@@ -659,6 +663,9 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   /// that instead of Super+Tab. [InputModel.inputKey] captures the modifier
   /// flags synchronously when it queues the event, so restoring them right
   /// after the call is safe.
+  ///
+  /// Callers only expose these buttons for Windows/Linux peers (see
+  /// [RemoteToolsBar.showDesktopActions]); macOS has no Win+D equivalent.
   void _sendWinKeyCombo(String key) {
     final im = gFFI.inputModel;
     final peerPlatform = gFFI.ffiModel.pi.platform;

@@ -4,6 +4,7 @@ import 'package:flutter_hbb/desktop/uui/navigation.dart';
 import 'package:flutter_hbb/desktop/uui/service_state.dart';
 import 'package:flutter_hbb/desktop/uui/theme.dart';
 import 'package:flutter_hbb/desktop/uui/widgets/local_info.dart';
+import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:flutter_hbb/models/state_model.dart';
 import 'package:get/get.dart';
 
@@ -52,6 +53,10 @@ class _UuiAssistPageState extends State<UuiAssistPage> {
   Widget build(BuildContext context) {
     final theme = UuiTheme.of(context);
     final svcStopped = uuiSvcStopped();
+    // Incoming-only deployments reject outgoing connections, so the quick
+    // connect block is meaningless there: only the local ID / password card
+    // is shown.
+    final incomingOnly = bind.isIncomingOnly();
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
       child: Center(
@@ -65,7 +70,10 @@ class _UuiAssistPageState extends State<UuiAssistPage> {
                 Row(
                   children: [
                     Expanded(
-                      child: Text(translate('Quick connect / Local info'),
+                      child: Text(
+                          translate(incomingOnly
+                              ? 'Local be-controlled info'
+                              : 'Quick connect / Local info'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(
@@ -92,50 +100,52 @@ class _UuiAssistPageState extends State<UuiAssistPage> {
                 ),
                 const SizedBox(height: 16),
                 const UuiLocalInfoRow(),
-                _divider(theme),
-                Row(
-                  children: [
-                    Text(translate('Quick connect / Start assist'),
-                        style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
-                            color: theme.text)),
-                    const SizedBox(width: 6),
-                    Text(
-                      '· ${translate('Enter remote ID to connect')}',
-                      style: TextStyle(fontSize: 11, color: theme.muted),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.center,
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _idController,
-                        focusNode: _focusNode,
-                        textInputAction: TextInputAction.done,
-                        onSubmitted: (_) => _connect(),
-                        decoration: uuiInputDecoration(
-                          context,
-                          hintText: translate('Enter remote ID'),
-                        ),
-                        style: uuiInputTextStyle(context),
+                if (!incomingOnly) ...[
+                  _divider(theme),
+                  Row(
+                    children: [
+                      Text(translate('Quick connect / Start assist'),
+                          style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: FontWeight.w700,
+                              color: theme.text)),
+                      const SizedBox(width: 6),
+                      Text(
+                        '· ${translate('Enter remote ID to connect')}',
+                        style: TextStyle(fontSize: 11, color: theme.muted),
                       ),
-                    ),
-                    const SizedBox(width: 10),
-                    UuiButton(translate('Connect'),
-                        primary: true, onPressed: _connect),
-                    const SizedBox(width: 10),
-                    Builder(
-                      builder: (btnCtx) => UuiButton(
-                          '${translate('More')} ▾',
-                          onPressed: () => uuiShowQuickConnectMore(
-                              btnCtx, _idController.text)),
-                    ),
-                  ],
-                ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: _idController,
+                          focusNode: _focusNode,
+                          textInputAction: TextInputAction.done,
+                          onSubmitted: (_) => _connect(),
+                          decoration: uuiInputDecoration(
+                            context,
+                            hintText: translate('Enter remote ID'),
+                          ),
+                          style: uuiInputTextStyle(context),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      UuiButton(translate('Connect'),
+                          primary: true, onPressed: _connect),
+                      const SizedBox(width: 10),
+                      Builder(
+                        builder: (btnCtx) => UuiButton(
+                            '${translate('More')} ▾',
+                            onPressed: () => uuiShowQuickConnectMore(
+                                btnCtx, _idController.text)),
+                      ),
+                    ],
+                  ),
+                ],
                 _divider(theme),
                 Wrap(
                   spacing: 8,

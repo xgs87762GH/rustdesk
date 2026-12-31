@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common/formatter/id_formatter.dart';
+import 'package:flutter_hbb/common/widgets/peer_platform_icon.dart';
 import 'package:flutter_hbb/mobile/uui/navigation.dart';
 import 'package:flutter_hbb/mobile/uui/theme.dart';
 import 'package:flutter_hbb/models/peer_model.dart';
@@ -320,7 +321,7 @@ class _UuiDevicesPageState extends State<UuiDevicesPage> {
                 color: theme.accentSoft,
                 borderRadius: BorderRadius.circular(10),
               ),
-              child: Icon(Icons.desktop_windows_rounded,
+              child: Icon(uuiPlatformIcon(p.platform),
                   color: theme.accent, size: 22),
             ),
             const SizedBox(width: 12),

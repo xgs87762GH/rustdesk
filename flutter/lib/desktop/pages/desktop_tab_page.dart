@@ -58,22 +58,20 @@ class _DesktopTabPageState extends State<DesktopTabPage> with WindowListener {
         unselectedIcon: Icons.home_outlined,
         closable: false,
         page: const UuiDesktopShell()));
-    if (bind.isIncomingOnly()) {
-      tabController.onSelected = (key) {
-        if (key == kTabLabelHomePage) {
-          windowManager.setSize(getIncomingOnlyHomeSize());
-          setResizable(false);
-        } else {
-          windowManager.setSize(getIncomingOnlySettingsSize());
-          setResizable(true);
-        }
-      };
-    }
   }
 
   @override
   void initState() {
     super.initState();
+    if (bind.isIncomingOnly()) {
+      // Incoming-only clients used to be sized by the legacy tab bar's
+      // `onSelected` callback, which the UU shell never fires (it has no tab
+      // bar). Size the compact window explicitly once the first frame is up.
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        if (!mounted) return;
+        await windowManager.setSize(getIncomingOnlySettingsSize());
+      });
+    }
     // The legacy DesktopTab widget used to register itself as the window
     // listener for the main window. The UU shell replaced that widget, so the
     // shell page has to keep listening: otherwise main.dart's

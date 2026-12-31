@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_hbb/common/widgets/peer_platform_icon.dart';
 import 'package:flutter_hbb/mobile/uui/navigation.dart';
 import 'package:flutter_hbb/mobile/uui/theme.dart';
 import 'package:flutter_hbb/models/peer_model.dart';
@@ -117,7 +118,7 @@ class UuiDeviceDetailPage extends StatelessWidget {
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              Icon(Icons.desktop_windows_rounded,
+                              Icon(uuiPlatformIcon(peer?.platform ?? ''),
                                   size: 28, color: Colors.white),
                               const SizedBox(height: 6),
                               Text('${translate('Enter remote')} ›',
@@ -211,11 +212,12 @@ class UuiDeviceDetailPage extends StatelessWidget {
               uuiMobileConnect(context, peer, isFileTransfer: true);
             }
           }),
-          tile(Icons.terminal_outlined, translate('Terminal'), () {
-            if (peer != null) {
-              uuiMobileConnect(context, peer, isTerminal: true);
-            }
-          }),
+          if (!isTerminalMenuHidden())
+            tile(Icons.terminal_outlined, translate('Terminal'), () {
+              if (peer != null) {
+                uuiMobileConnect(context, peer, isTerminal: true);
+              }
+            }),
           tile(Icons.more_horiz, translate('More'),
               () => _showDeviceMenu(context, peer)),
         ],

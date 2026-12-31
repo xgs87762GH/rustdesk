@@ -310,8 +310,16 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
   void _selectTab(SettingsTabKey key) {
     final index = DesktopSettingPage.tabKeys.indexOf(key);
     if (index == -1) return;
-    if (selectedTab.value != key && controller.hasClients) {
-      controller.jumpToPage(index);
+    if (selectedTab.value != key) {
+      if (controller.hasClients) {
+        controller.jumpToPage(index);
+      } else {
+        // The PageView may not be attached yet (e.g. a tab chip tapped on the
+        // first frame); jump once it is.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && controller.hasClients) controller.jumpToPage(index);
+        });
+      }
     }
     selectedTab.value = key;
   }
@@ -383,7 +391,9 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
                     style: TextStyle(fontSize: 12.5, color: palette.muted),
                   )),
               const SizedBox(height: 12),
-              UuiSettingsSearch(onSelect: _selectTab),
+              UuiSettingsSearch(
+                  onSelect: _selectTab,
+                  availableTabs: DesktopSettingPage.tabKeys),
             ],
           ),
         ),
@@ -501,9 +511,9 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
   }
 
   Widget _listView({required List<_TabInfo> tabs}) {
-    final scrollController = ScrollController();
+    // No ScrollController is needed here; creating one per build without
+    // disposing it leaked a controller on every rebuild (web layout).
     return ListView(
-      controller: scrollController,
       children: tabs.map((tab) => _listItem(tab: tab)).toList(),
     );
   }
@@ -521,7 +531,9 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
               if (index == -1) {
                 return;
               }
-              controller.jumpToPage(index);
+              if (controller.hasClients) {
+                controller.jumpToPage(index);
+              }
             }
             selectedTab.value = tab.key;
           },
