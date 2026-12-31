@@ -673,9 +673,16 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
                 () {
                   final head = translate(
                       'The partner will get the following permissions and cannot view or control this device before you tap Accept');
-                  final sep = head.endsWith('：') || head.endsWith(':')
+                  // Pick the separator from the translated text: the Chinese
+                  // translation already ends with a full-width colon, English
+                  // needs ": " rather than a CJK colon.
+                  final sep = head.endsWith('：')
                       ? ''
-                      : '：';
+                      : head.endsWith(':')
+                          ? ' '
+                          : RegExp(r'[\u4e00-\u9fff]').hasMatch(head)
+                              ? '：'
+                              : ': ';
                   return '$head$sep${translate('Screen, input control, file transfer, audio capture, clipboard')}';
                 }(),
                 style: TextStyle(

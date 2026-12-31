@@ -67,7 +67,7 @@ class _UuiAssistPageState extends State<UuiAssistPage> {
   }
 
   void _startRemoteControl() {
-    final id = _idController.text.replaceAll(' ', '');
+    final id = _idController.text.replaceAll(RegExp(r'\s'), '');
     if (id.isEmpty) {
       uuiMobileToast(translate('Please enter remote ID'));
       return;

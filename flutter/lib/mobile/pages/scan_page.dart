@@ -34,20 +34,32 @@ class _ScanPageState extends State<ScanPage> {
   /// Single entry point for every scanned payload (camera stream or gallery).
   void _handleQr(String data) {
     if (_handled) return;
-    _handled = true;
     if (!widget.peerMode) {
+      _handled = true;
       showServerSettingFromQr(data);
       return;
     }
     final id = _parsePeerQr(data);
-    controller?.pauseCamera();
     if (id == null) {
-      _handled = false;
-      showToast(translate('Invalid QR code'));
+      // Throttle the toast: the camera stream keeps emitting the same payload
+      // every frame, and the camera must stay running so the user can retry.
+      final now = DateTime.now();
+      if (_lastInvalidAt == null ||
+          now.difference(_lastInvalidAt!) > const Duration(seconds: 2) ||
+          data != _lastInvalidData) {
+        _lastInvalidAt = now;
+        _lastInvalidData = data;
+        showToast(translate('Invalid QR code'));
+      }
       return;
     }
+    _handled = true;
+    controller?.pauseCamera();
     Navigator.of(context).pop(id);
   }
+
+  DateTime? _lastInvalidAt;
+  String? _lastInvalidData;
 
   /// Extracts a peer ID from the supported peer QR payloads, or returns null
   /// when the payload is not a peer QR code.
@@ -164,7 +176,8 @@ class _ScanPageState extends State<ScanPage> {
 
         var reader = QRCodeReader();
         var result = reader.decode(bitmap);
-        if (result.text.startsWith(bind.mainUriPrefixSync())) {
+        if (!widget.peerMode &&
+            result.text.startsWith(bind.mainUriPrefixSync())) {
           handleUriLink(uriString: result.text);
         } else {
           _handleQr(result.text);

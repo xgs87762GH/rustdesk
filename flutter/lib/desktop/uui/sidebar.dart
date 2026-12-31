@@ -143,13 +143,25 @@ class _UuiSidebarState extends State<UuiSidebar> {
                         ),
                         if (_devicesExpanded) ...[
                           _remoteDeviceTiles(theme, current),
-                          _tile(
-                            theme,
-                            icon: Icons.grid_view_rounded,
-                            label: translate('All devices'),
-                            trailing: '${_deviceCount()}',
-                            selected: current == UuiDesktopView.allDevices,
-                            onTap: () => _navigate(UuiDesktopView.allDevices),
+                          // Keep the "All devices" badge live: the sidebar
+                          // itself only rebuilds on view / local-ID changes.
+                          AnimatedBuilder(
+                            animation: Listenable.merge([
+                              gFFI.recentPeersModel,
+                              gFFI.favoritePeersModel,
+                              gFFI.lanPeersModel,
+                              gFFI.abModel.peersModel,
+                              gFFI.groupModel.peersModel,
+                            ]),
+                            builder: (context, _) => _tile(
+                              theme,
+                              icon: Icons.grid_view_rounded,
+                              label: translate('All devices'),
+                              trailing: '${_deviceCount()}',
+                              selected: current == UuiDesktopView.allDevices,
+                              onTap: () =>
+                                  _navigate(UuiDesktopView.allDevices),
+                            ),
                           ),
                         ],
                         const Padding(
@@ -368,17 +380,8 @@ class _UuiSidebarState extends State<UuiSidebar> {
     return peer.getId();
   }
 
-  int _cachedDeviceCount = 0;
-  DateTime _cachedDeviceCountAt = DateTime.fromMillisecondsSinceEpoch(0);
-
-  /// Device count across every source, memoized briefly so rebuilds don't walk
-  /// all five peer models each frame.
+  /// Device count across every peer source, excluding this machine.
   int _deviceCount() {
-    final now = DateTime.now();
-    if (now.difference(_cachedDeviceCountAt) <
-        const Duration(milliseconds: 500)) {
-      return _cachedDeviceCount;
-    }
     final seen = <String>{};
     for (final source in [
       gFFI.recentPeersModel.peers,
@@ -391,9 +394,7 @@ class _UuiSidebarState extends State<UuiSidebar> {
         if (p.id.isNotEmpty && !uuiIsLocalPeer(p.id)) seen.add(p.id);
       }
     }
-    _cachedDeviceCount = seen.length;
-    _cachedDeviceCountAt = now;
-    return _cachedDeviceCount;
+    return seen.length;
   }
 
   Widget _deviceTile(

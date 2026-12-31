@@ -257,27 +257,67 @@ Future<String?> uuiMobileInputDialog(
   required String label,
   String hint = '',
   String okLabel = 'OK',
-}) async {
-  final theme = UuiMobileTheme.of(context);
-  final controller = TextEditingController();
-  final result = await showDialog<String>(
+}) {
+  return showDialog<String>(
     context: context,
-    builder: (ctx) => AlertDialog(
+    builder: (ctx) => _UuiInputDialog(
+      title: title,
+      label: label,
+      hint: hint,
+      okLabel: okLabel,
+    ),
+  );
+}
+
+/// Owns the [TextEditingController] for its whole lifetime: disposing it right
+/// after `showDialog` completes would race with the dialog's pop animation.
+class _UuiInputDialog extends StatefulWidget {
+  final String title;
+  final String label;
+  final String hint;
+  final String okLabel;
+
+  const _UuiInputDialog({
+    Key? key,
+    required this.title,
+    required this.label,
+    required this.hint,
+    required this.okLabel,
+  }) : super(key: key);
+
+  @override
+  State<_UuiInputDialog> createState() => _UuiInputDialogState();
+}
+
+class _UuiInputDialogState extends State<_UuiInputDialog> {
+  final _controller = TextEditingController();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = UuiMobileTheme.of(context);
+    return AlertDialog(
       backgroundColor: theme.panel,
-      title: Text(title,
+      title: Text(widget.title,
           style: TextStyle(
               fontSize: 16, fontWeight: FontWeight.w700, color: theme.text)),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: TextStyle(fontSize: 12, color: theme.secondary)),
+          Text(widget.label,
+              style: TextStyle(fontSize: 12, color: theme.secondary)),
           const SizedBox(height: 8),
           TextField(
-            controller: controller,
+            controller: _controller,
             autofocus: true,
             decoration: InputDecoration(
-              hintText: hint,
+              hintText: widget.hint,
               contentPadding:
                   const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
               enabledBorder: OutlineInputBorder(
@@ -295,16 +335,14 @@ Future<String?> uuiMobileInputDialog(
       ),
       actions: [
         TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
+            onPressed: () => Navigator.of(context).pop(),
             child: Text(translate('Cancel'))),
         TextButton(
-            onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
-            child: Text(okLabel)),
+            onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
+            child: Text(widget.okLabel)),
       ],
-    ),
-  );
-  controller.dispose();
-  return result;
+    );
+  }
 }
 
 Future<bool> uuiMobileConfirm(

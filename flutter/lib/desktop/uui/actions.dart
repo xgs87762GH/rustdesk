@@ -51,7 +51,9 @@ void uuiConnect(
   String? password,
   String loginMethod = '',
 }) {
-  final clean = id.replaceAll(' ', '');
+  // Strip every kind of whitespace (IDs copied from spreadsheets can carry
+  // newlines / tabs / non-breaking spaces, not only plain spaces).
+  final clean = id.replaceAll(RegExp(r'\s'), '');
   if (clean.isEmpty) {
     uuiToast(translate('Please enter remote ID'));
     return;

@@ -52,11 +52,13 @@ class UuiTitleBar extends StatelessWidget {
           if (isMacOS) const SizedBox(width: _kMacTrafficLightsWidth),
           _brand(theme),
           // Draggable empty area between the brand and the right-side icons.
+          // Only start the native drag on pan start (same as the legacy tab
+          // bar): calling startDragging on every pan update restarts the
+          // native move loop each frame.
           Expanded(
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
               onPanStart: (_) => windowManager.startDragging(),
-              onPanUpdate: (_) => windowManager.startDragging(),
               onDoubleTap: () => _toggleMaximize(),
               child: const SizedBox.expand(),
             ),
@@ -142,7 +144,6 @@ class UuiTitleBar extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onPanStart: (_) => windowManager.startDragging(),
-      onPanUpdate: (_) => windowManager.startDragging(),
       onDoubleTap: () => _toggleMaximize(),
       child: brand,
     );

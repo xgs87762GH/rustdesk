@@ -79,9 +79,13 @@ class _RemoteOperationDrawerState extends State<RemoteOperationDrawer> {
     if (_loaded) return;
     try {
       final vs = await toolbarViewStyle(context, widget.peerId, ffi);
+      if (!mounted) return;
       final iq = await toolbarImageQuality(context, widget.peerId, ffi);
+      if (!mounted) return;
       final cc = await toolbarCodec(context, widget.peerId, ffi);
+      if (!mounted) return;
       final cur = await toolbarCursor(context, widget.peerId, ffi);
+      if (!mounted) return;
       final disp = await toolbarDisplayToggle(context, widget.peerId, ffi);
       if (!mounted) return;
       setState(() {

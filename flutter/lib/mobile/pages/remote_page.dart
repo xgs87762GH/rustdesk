@@ -646,7 +646,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
               onShowMouseButtonsChanged: (v) =>
                   setState(() => _showMouseButtons = v),
               onDisconnect: () => clientClose(sessionId, gFFI),
-              onChat: () => onPressedTextChat(widget.id),
+              onChat: _openChatEntry,
               onActions: () => showActions(widget.id),
             ),
           ),
@@ -823,6 +823,24 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     if (!isMobile) return;
     gFFI.shortcutModel.register(kShortcutActionToggleChat,
         () => onPressedTextChat(widget.id, requestSoftKeyboard: false));
+  }
+
+  /// Chat entry point used by the operation drawer. The legacy bottom toolbar
+  /// opened [showChatOptions] (text chat / voice call) on Android builds that
+  /// support voice call; keep that entry reachable now that the bottom toolbar
+  /// is gone.
+  Future<void> _openChatEntry() async {
+    if (isAndroid) {
+      try {
+        final supported =
+            await gFFI.invokeMethod("get_value", "KEY_IS_SUPPORT_VOICE_CALL");
+        if (supported) {
+          if (mounted) showChatOptions(widget.id);
+          return;
+        }
+      } catch (_) {}
+    }
+    if (mounted) onPressedTextChat(widget.id);
   }
 
   onPressedTextChat(String id, {bool requestSoftKeyboard = true}) {
