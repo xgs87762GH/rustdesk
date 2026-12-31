@@ -120,9 +120,8 @@ Future<void> uuiShowQuickConnectMore(
     const UuiMenuItem.sep(),
     UuiMenuItem(translate('Connect'),
         icon: Icons.desktop_windows_outlined, value: 'desktop'),
-    if (!isViewCameraMenuHidden())
-      UuiMenuItem(translate('Transfer file'),
-          icon: Icons.folder_outlined, value: 'file'),
+    UuiMenuItem(translate('Transfer file'),
+        icon: Icons.folder_outlined, value: 'file'),
     if (!isViewCameraMenuHidden())
       UuiMenuItem(translate('View camera'),
           icon: Icons.videocam_outlined, value: 'camera'),
@@ -229,8 +228,10 @@ Future<void> uuiShowMainMore(BuildContext anchorContext) async {
 Future<void> uuiShowQuickStripMore(
     BuildContext anchorContext, String id) async {
   final picked = await showUuiPopupAt<String>(anchorContext, [
-    UuiMenuItem(translate('RDP'),
-        icon: Icons.desktop_windows_outlined, value: 'rdp'),
+    // RDP is a Windows feature and requires a concrete target ID.
+    if (id.isNotEmpty && isWindows)
+      UuiMenuItem(translate('RDP'),
+          icon: Icons.desktop_windows_outlined, value: 'rdp'),
     if (id.isNotEmpty)
       UuiMenuItem(translate('WOL'),
           icon: Icons.power_settings_new_outlined, value: 'wol'),

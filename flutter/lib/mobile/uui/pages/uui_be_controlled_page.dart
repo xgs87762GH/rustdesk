@@ -327,6 +327,7 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
     final passwd = model.serverPasswd.value.text;
 
     void copyAndShare() {
+      if (!model.hasId) return;
       final text = '${translate('ID')}: ${id.trim()}\n'
           '${translate('One-time Password')}: ${passwd.trim()}';
       Clipboard.setData(ClipboardData(text: text));
@@ -411,6 +412,7 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
                           color: Colors.white)),
                 ),
                 _glassIcon(Icons.copy_rounded, () {
+                  if (!model.hasId) return;
                   Clipboard.setData(ClipboardData(text: id.trim()));
                   showToast(translate('Copied'));
                 }),

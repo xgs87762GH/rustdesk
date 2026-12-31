@@ -12,6 +12,7 @@ class RemoteToolsBar extends StatelessWidget {
     required this.onShowDesktop,
     required this.onTaskView,
     this.showKeyboard = true,
+    this.showDesktopActions = true,
   }) : super(key: key);
 
   final bool operationActive;
@@ -20,6 +21,7 @@ class RemoteToolsBar extends StatelessWidget {
   final VoidCallback onShowDesktop;
   final VoidCallback onTaskView;
   final bool showKeyboard;
+  final bool showDesktopActions;
 
   static const double width = 54;
 
@@ -44,16 +46,19 @@ class RemoteToolsBar extends StatelessWidget {
                 Icons.keyboard,
                 onTap: onKeyboard,
               ),
-            _tool(
-              translate('Show desktop'),
-              Icons.desktop_windows,
-              onTap: onShowDesktop,
-            ),
-            _tool(
-              translate('Show all windows'),
-              Icons.apps,
-              onTap: onTaskView,
-            ),
+            // Win+D / Win+Tab (Alt+Tab on Linux) do not apply to Android peers.
+            if (showDesktopActions) ...[
+              _tool(
+                translate('Show desktop'),
+                Icons.desktop_windows,
+                onTap: onShowDesktop,
+              ),
+              _tool(
+                translate('Show all windows'),
+                Icons.apps,
+                onTap: onTaskView,
+              ),
+            ],
           ],
         ),
       ),

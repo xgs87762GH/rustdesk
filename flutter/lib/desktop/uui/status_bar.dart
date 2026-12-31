@@ -45,8 +45,12 @@ class UuiStatusBar extends StatelessWidget {
               decoration: BoxDecoration(color: color, shape: BoxShape.circle),
             ),
             const SizedBox(width: 9),
-            Text(statusText,
-                style: TextStyle(fontSize: 12, color: theme.secondary)),
+            Flexible(
+              child: Text(statusText,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 12, color: theme.secondary)),
+            ),
             const SizedBox(width: 10),
             InkWell(
               onTap: () async {

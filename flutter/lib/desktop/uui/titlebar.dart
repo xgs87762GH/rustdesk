@@ -150,9 +150,13 @@ class UuiTitleBar extends StatelessWidget {
   }
 
   Future<void> _openHelp() async {
-    final ok = await launchUrl(Uri.parse('https://rustdesk.com/docs/'),
-        mode: LaunchMode.externalApplication);
-    if (!ok) uuiToast(translate('Failed'));
+    try {
+      final ok = await launchUrl(Uri.parse('https://rustdesk.com/docs/'),
+          mode: LaunchMode.externalApplication);
+      if (!ok) uuiToast(translate('Failed'));
+    } catch (_) {
+      uuiToast(translate('Failed'));
+    }
   }
 
   Future<void> _toggleMaximize() async {

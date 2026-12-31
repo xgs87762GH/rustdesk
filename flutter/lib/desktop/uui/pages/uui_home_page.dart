@@ -46,7 +46,7 @@ class _UuiHomePageState extends State<UuiHomePage> {
     ];
     if (id.isNotEmpty) {
       for (final p in all) {
-        if (p.id == id) return p;
+        if (p.id == id && !uuiIsLocalPeer(p.id)) return p;
       }
     }
     for (final p in all) {

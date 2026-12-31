@@ -64,11 +64,15 @@ class _UuiAssistPageState extends State<UuiAssistPage> {
               children: [
                 Row(
                   children: [
-                    Text(translate('Quick connect / Local info'),
-                        style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: theme.text)),
+                    Expanded(
+                      child: Text(translate('Quick connect / Local info'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: theme.text)),
+                    ),
                     const SizedBox(width: 10),
                     Obx(() {
                       final running = !svcStopped.value;
@@ -140,7 +144,7 @@ class _UuiAssistPageState extends State<UuiAssistPage> {
                     UuiPill(translate('Set permanent password'),
                         onTap: () => uuiOpenSettings(tab: 'Safety')),
                     UuiPill(translate('Change ID'),
-                        onTap: () => uuiOpenSettings(tab: 'General')),
+                        onTap: () => uuiOpenSettings(tab: 'Safety')),
                     UuiPill(translate('Permissions & whitelist'),
                         onTap: () => uuiOpenSettings(tab: 'Safety')),
                     Obx(() {

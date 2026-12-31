@@ -37,8 +37,42 @@ class HomePageState extends State<HomePage> {
 
   void selectTab(int index) {
     if (index < 0 || index >= _pages.length || !mounted) return;
+    if (index != _selectedIndex) {
+      _onTabChanged(_selectedIndex, index);
+    }
     setState(() => _selectedIndex = index);
     _syncMobileTab(index);
+  }
+
+  /// Clears sub-page state owned by the tab being left, so switching bottom
+  /// tabs via either `selectTab` or [uuiMobileGoTab] cannot leave a stale
+  /// device-detail / settings-group overlay behind.
+  void _onTabChanged(int oldIndex, int newIndex) {
+    final leaving =
+        oldIndex >= 0 && oldIndex < _pages.length ? _pages[oldIndex].tabId : null;
+    final entering = newIndex >= 0 && newIndex < _pages.length
+        ? _pages[newIndex].tabId
+        : null;
+    // Leave the service tab's 被控端 sub-page when switching tabs.
+    uuiMobileBeControlled.value = false;
+    // Device detail only belongs to the devices tab.
+    if (entering != UuiMobileTab.devices) {
+      uuiMobileDetailPeerId.value = null;
+    }
+    // Leave the settings sub-group when switching away from settings.
+    if (leaving == UuiMobileTab.settings &&
+        entering != UuiMobileTab.settings) {
+      uuiMobileSettingsGroup.value = null;
+    }
+    // close chat overlay when entering the chat page
+    if (isAndroid &&
+        newIndex == _chatPageTabIndex &&
+        _chatPageTabIndex >= 0) {
+      gFFI.chatModel.hideChatIconOverlay();
+      gFFI.chatModel.hideChatWindowOverlay();
+      gFFI.chatModel.mobileClearClientUnread(
+          gFFI.chatModel.currentKey.connId);
+    }
   }
 
   /// Keeps the shared [uuiMobileTab] notifier in sync with the selected tab
@@ -58,6 +92,12 @@ class HomePageState extends State<HomePage> {
   void refreshPages() {
     setState(() {
       initPages();
+      // A configuration change can shrink the tab list; keep the index valid.
+      if (_selectedIndex >= _pages.length) {
+        _selectedIndex = _pages.length - 1;
+      }
+      if (_selectedIndex < 0) _selectedIndex = 0;
+      _syncMobileTab(_selectedIndex);
     });
   }
 
@@ -96,10 +136,15 @@ class HomePageState extends State<HomePage> {
       gFFI.peerTabModel.setCurrentTab(peerTab);
     } catch (_) {}
     final idx = _pages.indexWhere((p) => p is ConnectionPage);
-    if (idx >= 0 && mounted) {
-      setState(() => _selectedIndex = idx);
+    if (idx >= 0) {
+      selectTab(idx);
     }
   }
+
+  UuiMobileTab? get _currentTab => _selectedIndex >= 0 &&
+          _selectedIndex < _pages.length
+      ? _pages[_selectedIndex].tabId
+      : null;
 
   /// Handles one level of the in-app back stack. Returns true when a
   /// sub-page or non-first tab consumed the back press.
@@ -108,19 +153,18 @@ class HomePageState extends State<HomePage> {
       uuiMobileBeControlled.value = false;
       return true;
     }
-    if (uuiMobileDetailPeerId.value != null) {
+    if (_currentTab == UuiMobileTab.devices &&
+        uuiMobileDetailPeerId.value != null) {
       uuiMobileDetailPeerId.value = null;
       return true;
     }
-    if (uuiMobileSettingsGroup.value != null) {
+    if (_currentTab == UuiMobileTab.settings &&
+        uuiMobileSettingsGroup.value != null) {
       uuiMobileSettingsGroup.value = null;
       return true;
     }
     if (_selectedIndex != 0) {
-      setState(() {
-        _selectedIndex = 0;
-      });
-      _syncMobileTab(0);
+      selectTab(0);
       return true;
     }
     return false;
@@ -138,10 +182,13 @@ class HomePageState extends State<HomePage> {
         builder: (context, detailId, _) => ValueListenableBuilder<String?>(
           valueListenable: uuiMobileSettingsGroup,
           builder: (context, settingsGroup, _) {
+            final tab = _currentTab;
             final atRoot = !beControlled &&
-                (detailId == null || detailId.isEmpty) &&
-                settingsGroup == null &&
-                _selectedIndex == 0;
+                !(tab == UuiMobileTab.devices &&
+                    detailId != null &&
+                    detailId.isNotEmpty) &&
+                !(tab == UuiMobileTab.settings && settingsGroup != null) &&
+                _selectedIndex <= 0;
             return PopScope(
               canPop: atRoot,
               onPopInvokedWithResult: (didPop, result) {
@@ -174,30 +221,7 @@ class HomePageState extends State<HomePage> {
             type: BottomNavigationBarType.fixed,
             selectedItemColor: MyTheme.accent, //
             unselectedItemColor: MyTheme.darkGray,
-            onTap: (index) => setState(() {
-              // close chat overlay when go chat page
-              if (_selectedIndex != index) {
-                final leavingTab =
-                    index < _pages.length && _selectedIndex < _pages.length
-                        ? _pages[_selectedIndex].tabId
-                        : null;
-                _selectedIndex = index;
-                _syncMobileTab(index);
-                // leave the service tab's 被控端 sub-page when switching tabs
-                uuiMobileBeControlled.value = false;
-                // leave the settings sub-group when switching away from it
-                if (leavingTab == UuiMobileTab.settings &&
-                    _pages[index].tabId != UuiMobileTab.settings) {
-                  uuiMobileSettingsGroup.value = null;
-                }
-                if (isChatPageCurrentTab) {
-                  gFFI.chatModel.hideChatIconOverlay();
-                  gFFI.chatModel.hideChatWindowOverlay();
-                  gFFI.chatModel.mobileClearClientUnread(
-                      gFFI.chatModel.currentKey.connId);
-                }
-              }
-            }),
+            onTap: (index) => selectTab(index),
           ),
           body: SafeArea(
             top: true,

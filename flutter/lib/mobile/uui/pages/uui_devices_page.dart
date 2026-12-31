@@ -460,7 +460,7 @@ String uuiPeerName(Peer p) {
 
 /// Opens the device detail sub-page inside the devices tab.
 void uuiMobileOpenPeerDetail(Peer peer) {
-  uuiMobileTab.value = UuiMobileTab.devices;
+  uuiMobileGoTab(UuiMobileTab.devices);
   uuiMobileDetailPeerId.value = peer.id;
 }
 
@@ -483,16 +483,23 @@ void uuiMobileConnect(
 }
 
 /// Navigates the mobile bottom navigation bar to [tab].
+///
+/// Only updates the shared [uuiMobileTab] notifier when the target tab actually
+/// exists in the current deployment (e.g. the service tab is absent under
+/// `outgoing-only`, the assist tab under `incoming-only`), so the notifier and
+/// `HomePageState.selectedIndex` never disagree.
 void uuiMobileGoTab(UuiMobileTab tab) {
-  uuiMobileTab.value = tab;
+  final home = HomePage.homeKey.currentState;
+  if (home != null) {
+    final idx = home.pagesForNavigation.indexWhere((p) => _tabMatches(p, tab));
+    if (idx >= 0) {
+      home.selectTab(idx);
+      return;
+    }
+  }
   if (tab != UuiMobileTab.devices) {
     uuiMobileDetailPeerId.value = null;
   }
-  final home = HomePage.homeKey.currentState;
-  if (home == null) return;
-  final pages = home.pagesForNavigation;
-  final idx = pages.indexWhere((p) => _tabMatches(p, tab));
-  if (idx >= 0) home.selectTab(idx);
 }
 
 bool _tabMatches(PageShape page, UuiMobileTab tab) {

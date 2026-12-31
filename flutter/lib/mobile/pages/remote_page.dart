@@ -630,6 +630,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
               showKeyboard: !(isWebDesktop ||
                   gFFI.ffiModel.viewOnly ||
                   !gFFI.ffiModel.keyboard),
+              showDesktopActions: !gFFI.ffiModel.isPeerAndroid,
             ),
           ),
         ),
@@ -812,7 +813,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
       if (index != null) {
         if (index < mobileActionMenus.length) {
           mobileActionMenus[index].onPressed?.call();
-        } else if (index < mobileActionMenus.length + more.length) {
+        } else if (index < mobileActionMenus.length + menus.length) {
           menus[index - mobileActionMenus.length].onPressed?.call();
         }
       }

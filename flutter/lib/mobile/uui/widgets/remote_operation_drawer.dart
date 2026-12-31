@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/shared_state.dart';
+import 'package:flutter_hbb/common/widgets/dialog.dart';
 import 'package:flutter_hbb/common/widgets/toolbar.dart';
 import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/models/model.dart';
@@ -432,11 +433,18 @@ class _RemoteOperationDrawerState extends State<RemoteOperationDrawer> {
         _card(
           padding: EdgeInsets.zero,
           children: [
-            _linkRow(
-                const Icon(Icons.restart_alt, color: Colors.white70, size: 20),
-                translate('Restart remote device'),
-                () =>
-                    bind.sessionRestartRemoteDevice(sessionId: ffi.sessionId)),
+            // Restart only exists on desktop peers and needs confirmation.
+            if ([
+              kPeerPlatformWindows,
+              kPeerPlatformMacOS,
+              kPeerPlatformLinux
+            ].contains(ffiModel.pi.platform))
+              _linkRow(
+                  const Icon(Icons.restart_alt,
+                      color: Colors.white70, size: 20),
+                  translate('Restart remote device'),
+                  () => showRestartRemoteDevice(ffiModel.pi, widget.peerId,
+                      ffi.sessionId, ffi.dialogManager)),
             _linkRow(
                 const Icon(Icons.lock_outline, color: Colors.white70, size: 20),
                 translate('Lock remote device'),

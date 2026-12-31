@@ -20,6 +20,7 @@ class UuiLocalInfoRow extends StatelessWidget {
         final showOneTime = model.approveMode != 'click' &&
             model.verificationMethod != kUsePermanentPassword;
         void copyId() {
+          if (!model.hasId) return;
           Clipboard.setData(ClipboardData(text: model.serverId.text));
           uuiToast(translate('Copied'));
         }

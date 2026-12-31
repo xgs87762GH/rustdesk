@@ -32,6 +32,10 @@ class _UuiAssistPageState extends State<UuiAssistPage> {
   String? _smartPasteVerificationCode;
 
   void _onIdChanged() {
+    // A smart-paste verification code belongs to the pasted ID only. As soon
+    // as the user edits the ID (or scans another QR code), drop it so we never
+    // send a stale password to a different peer.
+    _smartPasteVerificationCode = null;
     if (mounted) setState(() {});
   }
 

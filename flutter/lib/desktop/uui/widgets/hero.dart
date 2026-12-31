@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/models/peer_model.dart';
 
 import '../../../common.dart';
@@ -130,7 +131,7 @@ class UuiHeroCard extends StatelessWidget {
                       border: Border.all(color: Colors.white.withOpacity(0.28)),
                     ),
                     alignment: Alignment.center,
-                    child: const Icon(Icons.desktop_windows_rounded,
+                    child: Icon(_platformIcon(platform),
                         color: Colors.white, size: 22),
                   ),
                   const SizedBox(height: 7),
@@ -203,6 +204,21 @@ class UuiHeroCard extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  IconData _platformIcon(String platform) {
+    switch (platform) {
+      case kPeerPlatformMacOS:
+        return Icons.apple;
+      case kPeerPlatformLinux:
+        return Icons.computer_rounded;
+      case kPeerPlatformAndroid:
+        return Icons.android_rounded;
+      case 'iOS':
+        return Icons.phone_iphone_rounded;
+      default:
+        return Icons.desktop_windows_rounded;
+    }
   }
 
   Widget _circle(double size, double opacity) => Container(

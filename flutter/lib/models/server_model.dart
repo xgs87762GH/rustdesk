@@ -125,6 +125,12 @@ class ServerModel with ChangeNotifier {
 
   TextEditingController get serverId => _serverId;
 
+  /// True when a real ID has been registered, as opposed to the localized
+  /// "Generating ..." placeholder. Copy / share actions must not copy the
+  /// placeholder as if it were an ID.
+  bool get hasId =>
+      _serverId.id.isNotEmpty && _serverId.text.trim() != _emptyIdShow.trim();
+
   TextEditingController get serverPasswd => _serverPasswd;
 
   List<Client> get clients => _clients;
