@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_hbb/common/feature_gates.dart';
 import 'package:flutter_hbb/desktop/uui/service_state.dart';
 import 'package:flutter_hbb/desktop/uui/theme.dart';
 import 'package:flutter_hbb/desktop/uui/widgets/local_info.dart';
@@ -52,36 +53,38 @@ class UuiStatusBar extends StatelessWidget {
                   style: TextStyle(fontSize: 12, color: theme.secondary)),
             ),
             const SizedBox(width: 10),
-            InkWell(
-              onTap: () async {
-                // `bind.mainStopService()` is Android-only; `start_service`
-                // routes to the right implementation per platform.
-                await start_service(!running);
-              },
-              child: Text(
-                running
-                    ? translate('Stop service')
-                    : translate('Start service'),
-                style: TextStyle(
-                    fontSize: 12,
-                    color: theme.text,
-                    decoration: TextDecoration.underline),
-              ),
-            ),
-            const SizedBox(width: 14),
-            Flexible(
-              child: InkWell(
-                onTap: () => uuiOpenSettings(tab: 'Network'),
+            if (canShowStopService(running: running))
+              InkWell(
+                onTap: () async {
+                  // `bind.mainStopService()` is Android-only; `start_service`
+                  // routes to the right implementation per platform.
+                  await start_service(!running);
+                },
                 child: Text(
-                  translate('setup_server_tip'),
-                  overflow: TextOverflow.ellipsis,
+                  running
+                      ? translate('Stop service')
+                      : translate('Start service'),
                   style: TextStyle(
                       fontSize: 12,
-                      color: theme.muted,
+                      color: theme.text,
                       decoration: TextDecoration.underline),
                 ),
               ),
-            ),
+            const SizedBox(width: 14),
+            if (canOpenNetworkSettingsTab())
+              Flexible(
+                child: InkWell(
+                  onTap: () => uuiOpenSettings(tab: 'Network'),
+                  child: Text(
+                    translate('setup_server_tip'),
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontSize: 12,
+                        color: theme.muted,
+                        decoration: TextDecoration.underline),
+                  ),
+                ),
+              ),
             const Spacer(),
             InkWell(
               onTap: () => _showServiceInfo(context),

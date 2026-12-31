@@ -216,7 +216,8 @@ class _UuiHomePageState extends State<UuiHomePage> {
                 Builder(
                   builder: (tileCtx) => tile(
                       Icons.apps_outlined, translate('More'), () {
-                    uuiShowQuickStripMore(tileCtx, peer?.id ?? '');
+                    uuiShowQuickStripMore(tileCtx, peer?.id ?? '',
+                        peerPlatform: peer?.platform ?? '');
                   }),
                 ),
               ],

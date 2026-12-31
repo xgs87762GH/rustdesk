@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_hbb/common/feature_gates.dart';
 import 'package:flutter_hbb/common/widgets/dialog.dart';
 import 'package:flutter_hbb/common/widgets/dialogs.dart';
 import 'package:flutter_hbb/mobile/uui/navigation.dart';
@@ -347,51 +348,50 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
     ];
     final authorizedCount = perms.where((p) => p[1] == true).length;
 
-    // Mirror the policy / verification gates of the legacy ServerPage overflow
-    // menu so the card cannot bypass build-option locks (disable-settings,
-    // hide-security-settings, disable-change-id, disable-change-permanent-
-    // password, fixed options) or offer password entries when the peer is set
-    // to "accept via click" only. Change Path is an Android-only feature.
-    final showPasswordOption = model.approveMode != 'click';
-    final tmpEnabled = model.verificationMethod != kUsePermanentPassword;
-    final permEnabled = model.verificationMethod != kUseTemporaryPassword;
-    final localSettingsLocked = bind.isDisableSettings() ||
-        bind.isOutgoingOnly() ||
-        bind.mainGetBuildinOption(key: kOptionHideSecuritySetting) == 'Y';
-    final canChangeId = model.connectStatus > 0;
-    final numericOptFixed = isOptionFixed(kOptionAllowNumericOneTimePassword);
-    final hideStopService = isAndroid &&
-        bind.mainGetBuildinOption(key: kOptionHideStopService) == 'Y';
+    // Shared policy gates (see common/feature_gates.dart): the card must not
+    // bypass build-option locks (disable-settings, hide-security-settings,
+    // disable-change-id, disable-change-permanent-password, fixed options) or
+    // offer password entries when the peer is set to "accept via click" only.
+    // Change Path is an Android-only feature.
+    final showOneTime = canShowOneTimePassword(
+        model.approveMode, model.verificationMethod);
+    final localSettingsLocked = !canEditLocalSecuritySettings();
+    final hideStopService = hideStopServiceOnAndroid();
+    final tmpEntries = canShowTemporaryPasswordEntries(
+        model.approveMode, model.verificationMethod);
 
     final localSettingsRows = <Widget>[
-      if (!isChangeIdDisabled())
+      if (canShowChangeId())
         _navRow(theme,
             icon: Icons.badge_outlined,
             label: translate('Change ID'),
-            onTap: canChangeId ? () => changeIdDialog() : null),
-      if (showPasswordOption && permEnabled && !isChangePermanentPasswordDisabled())
+            onTap: canChangeId(model.connectStatus)
+                ? () => changeIdDialog()
+                : null),
+      if (canShowPermanentPasswordEntry(
+          model.approveMode, model.verificationMethod))
         _navRow(theme,
             icon: Icons.key_outlined,
             label: translate('Set permanent password'),
             onTap: () => setPasswordDialog()),
-      if (showPasswordOption && tmpEnabled)
+      if (tmpEntries)
         _navRow(theme,
             icon: Icons.password_outlined,
             label: translate('One-time password length'),
             onTap: () => setTemporaryPasswordLengthDialog(gFFI.dialogManager)),
-      if (showPasswordOption && tmpEnabled)
+      if (tmpEntries)
         _navRow(theme,
             icon: Icons.numbers_rounded,
             label: translate('Numeric one-time password'),
             value: model.allowNumericOneTimePassword
                 ? translate('On')
                 : translate('Off'),
-            onTap: numericOptFixed
-                ? null
-                : () {
+            onTap: canEditNumericOneTimePassword()
+                ? () {
                     model.switchAllowNumericOneTimePassword();
                     model.updatePasswordModel();
-                  }),
+                  }
+                : null),
       if (isAndroid)
         _navRow(theme,
             icon: Icons.folder_outlined,
@@ -491,13 +491,19 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
                           letterSpacing: 1,
                           color: Colors.white)),
                 ),
-                _glassIcon(Icons.refresh_rounded,
-                    () => bind.mainUpdateTemporaryPassword()),
-                const SizedBox(width: 6),
-                _glassIcon(Icons.copy_rounded, () {
-                  Clipboard.setData(ClipboardData(text: passwd.trim()));
-                  showToast(translate('Copied'));
-                }),
+                // Same gate as the legacy ServerInfo card: when the peer only
+                // accepts a permanent password (or click), `serverPasswd` is
+                // "-" and refreshing / copying a one-time password is
+                // meaningless.
+                if (showOneTime) ...[
+                  _glassIcon(Icons.refresh_rounded,
+                      () => bind.mainUpdateTemporaryPassword()),
+                  const SizedBox(width: 6),
+                  _glassIcon(Icons.copy_rounded, () {
+                    Clipboard.setData(ClipboardData(text: passwd.trim()));
+                    showToast(translate('Copied'));
+                  }),
+                ],
               ],
             ),
             const SizedBox(height: 16),
@@ -969,6 +975,7 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
             ? translate('During service is on')
             : translate('During controlled');
     final floatingOn = _floatingEnabled;
+    final hideStopService = hideStopServiceOnAndroid();
     return [
       Container(
         constraints: const BoxConstraints(minHeight: 460),
@@ -1037,28 +1044,29 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
                         fontSize: 12, color: theme.secondary, height: 1.7),
                   ),
                   const SizedBox(height: 12),
-                  UuiMobileCta(
-                    translate(pending != null
-                        ? 'View connection request'
-                        : model.isStart
-                            ? 'Stop service'
-                            : 'Start service'),
-                    icon: pending != null
-                        ? Icons.notifications_active_outlined
-                        : model.isStart
-                            ? Icons.stop_rounded
-                            : Icons.play_arrow_rounded,
-                    onTap: () {
-                      if (pending != null) {
-                        // Only reachable from the debug-only 后台 preview.
-                        if (kDebugMode) {
-                          setState(() => _manualState = _BeState.request);
+                  if (!(hideStopService && model.isStart && pending == null))
+                    UuiMobileCta(
+                      translate(pending != null
+                          ? 'View connection request'
+                          : model.isStart
+                              ? 'Stop service'
+                              : 'Start service'),
+                      icon: pending != null
+                          ? Icons.notifications_active_outlined
+                          : model.isStart
+                              ? Icons.stop_rounded
+                              : Icons.play_arrow_rounded,
+                      onTap: () {
+                        if (pending != null) {
+                          // Only reachable from the debug-only 后台 preview.
+                          if (kDebugMode) {
+                            setState(() => _manualState = _BeState.request);
+                          }
+                        } else {
+                          model.toggleService();
                         }
-                      } else {
-                        model.toggleService();
-                      }
-                    },
-                  ),
+                      },
+                    ),
                 ],
               ),
             ),

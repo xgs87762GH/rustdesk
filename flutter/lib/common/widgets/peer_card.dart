@@ -10,6 +10,7 @@ import 'package:get/get.dart';
 import 'package:provider/provider.dart';
 
 import '../../common.dart';
+import '../../common/feature_gates.dart';
 import '../../common/formatter/id_formatter.dart';
 import '../../models/peer_model.dart';
 import '../../models/platform_model.dart';
@@ -572,14 +573,10 @@ abstract class BasePeerCard extends StatelessWidget {
       menuItems.add(_terminalRunAsAdminAction(context));
     }
 
-    if (isDesktop &&
-        peer.platform != kPeerPlatformAndroid &&
-        !isTcpTunnelingMenuHidden()) {
+    if (canTcpTunnel(peer.platform)) {
       menuItems.add(_tcpTunnelingAction(context));
     }
-    if (isWindows &&
-        peer.platform == kPeerPlatformWindows &&
-        !isTcpTunnelingMenuHidden()) {
+    if (canUseRdp(peer.platform)) {
       menuItems.add(_rdpAction(context, peer.id));
     }
     menuItems.add(MenuEntryDivider<String>());
@@ -659,14 +656,9 @@ abstract class BasePeerCard extends StatelessWidget {
         if (!isTerminalMenuHidden()) action('Terminal', isTerminal: true),
         if (peer.platform == kPeerPlatformWindows && !isTerminalMenuHidden())
           action('Terminal (Run as administrator)', isTerminalRunAsAdmin: true),
-        if (isDesktop &&
-            peer.platform != kPeerPlatformAndroid &&
-            !isTcpTunnelingMenuHidden())
+        if (canTcpTunnel(peer.platform))
           action('TCP tunneling', isTcpTunneling: true),
-        if (isWindows &&
-            peer.platform == kPeerPlatformWindows &&
-            !isTcpTunnelingMenuHidden())
-          action('RDP', isRDP: true),
+        if (canUseRdp(peer.platform)) action('RDP', isRDP: true),
       ],
     );
   }
@@ -1072,7 +1064,7 @@ class RecentPeerCard extends BasePeerCard {
 
     final menuItems = await _buildConnectionMenuItems(context);
     menuItems.add(MenuEntryDivider());
-    if (isWindows) {
+    if (canCreateDesktopShortcut()) {
       menuItems.add(_createShortCutAction(peer.id));
     }
     if (isMobile || isDesktop || isWebDesktop) {
@@ -1115,7 +1107,7 @@ class FavoritePeerCard extends BasePeerCard {
       BuildContext context) async {
     final menuItems = await _buildConnectionMenuItems(context);
     menuItems.add(MenuEntryDivider());
-    if (isWindows) {
+    if (canCreateDesktopShortcut()) {
       menuItems.add(_createShortCutAction(peer.id));
     }
     if (isMobile || isDesktop || isWebDesktop) {
@@ -1158,7 +1150,7 @@ class DiscoveredPeerCard extends BasePeerCard {
     final menuItems = await _buildConnectionMenuItems(context);
     menuItems.add(MenuEntryDivider());
     menuItems.add(_wolAction(peer.id));
-    if (isWindows) {
+    if (canCreateDesktopShortcut()) {
       menuItems.add(_createShortCutAction(peer.id));
     }
 
@@ -1195,7 +1187,7 @@ class AddressBookPeerCard extends BasePeerCard {
       BuildContext context) async {
     final menuItems = await _buildConnectionMenuItems(context);
     menuItems.add(MenuEntryDivider());
-    if (isWindows) {
+    if (canCreateDesktopShortcut()) {
       menuItems.add(_createShortCutAction(peer.id));
     }
     if (gFFI.abModel.current.canWrite()) {
@@ -1334,7 +1326,7 @@ class MyGroupPeerCard extends BasePeerCard {
     if (isWindows || gFFI.userModel.userName.isNotEmpty) {
       menuItems.add(MenuEntryDivider());
     }
-    if (isWindows) {
+    if (canCreateDesktopShortcut()) {
       menuItems.add(_createShortCutAction(peer.id));
     }
     // menuItems.add(MenuEntryDivider());

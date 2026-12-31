@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_hbb/common/feature_gates.dart';
 import 'package:flutter_hbb/common/shared_state.dart';
 import 'package:flutter_hbb/common/widgets/toolbar.dart';
 import 'package:flutter_hbb/consts.dart';
@@ -630,11 +631,10 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
               showKeyboard: !(isWebDesktop ||
                   gFFI.ffiModel.viewOnly ||
                   !gFFI.ffiModel.keyboard),
-              // Win+D / Win+Tab (Alt+Tab on Linux) only make sense for desktop
-              // peers; on macOS Cmd+D is "Duplicate", not "Show desktop".
-              showDesktopActions: gFFI.ffiModel.pi.platform ==
-                      kPeerPlatformWindows ||
-                  gFFI.ffiModel.pi.platform == kPeerPlatformLinux,
+              // Win+D / Win+Tab (Alt+Tab on Linux) only make sense for
+              // desktop peers; on macOS Cmd+D is "Duplicate", not "Show desktop".
+              showDesktopActions:
+                  canSendDesktopShortcut(gFFI.ffiModel.pi.platform),
             ),
           ),
         ),

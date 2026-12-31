@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_hbb/common/feature_gates.dart';
 import 'package:flutter_hbb/desktop/pages/desktop_keyboard_shortcuts_page.dart';
 import 'package:flutter_hbb/models/state_model.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -178,8 +179,9 @@ Future<void> uuiShowRequestApproval(
 Future<void> uuiShowHeroMore(BuildContext anchorContext, String? peerId) async {
   final picked = await showUuiPopupAt<String>(anchorContext, [
     UuiMenuItem(translate('Check for updates'), value: 'update'),
-    UuiMenuItem(translate('Import / Export server configuration'),
-        value: 'server'),
+    if (canOpenNetworkSettingsTab())
+      UuiMenuItem(translate('Import / Export server configuration'),
+          value: 'server'),
     const UuiMenuItem.sep(),
     UuiMenuItem(translate('About'), value: 'about'),
   ]);
@@ -201,8 +203,9 @@ Future<void> uuiShowHeroMore(BuildContext anchorContext, String? peerId) async {
 Future<void> uuiShowMainMore(BuildContext anchorContext) async {
   final picked = await showUuiPopupAt<String>(anchorContext, [
     UuiMenuItem(translate('Check for updates'), value: 'update'),
-    UuiMenuItem(translate('Import / Export server configuration'),
-        value: 'server'),
+    if (canOpenNetworkSettingsTab())
+      UuiMenuItem(translate('Import / Export server configuration'),
+          value: 'server'),
     UuiMenuItem(translate('Keyboard shortcuts'), value: 'shortcuts'),
     const UuiMenuItem.sep(),
     UuiMenuItem(translate('Exit'), icon: Icons.logout, value: 'exit'),
@@ -226,10 +229,14 @@ Future<void> uuiShowMainMore(BuildContext anchorContext) async {
 
 /// Extra actions offered by the quick strip's "更多" tile and device rows.
 Future<void> uuiShowQuickStripMore(
-    BuildContext anchorContext, String id) async {
+  BuildContext anchorContext,
+  String id, {
+  String peerPlatform = '',
+}) async {
   final picked = await showUuiPopupAt<String>(anchorContext, [
-    // RDP is a Windows feature and requires a concrete target ID.
-    if (id.isNotEmpty && isWindows)
+    // RDP is a Windows feature and requires a Windows target ID; it also
+    // shares the legacy `hide-tcp-tunneling-menu` gate (see peer_card.dart).
+    if (id.isNotEmpty && canUseRdp(peerPlatform))
       UuiMenuItem(translate('RDP'),
           icon: Icons.desktop_windows_outlined, value: 'rdp'),
     if (id.isNotEmpty)
@@ -237,7 +244,7 @@ Future<void> uuiShowQuickStripMore(
           icon: Icons.power_settings_new_outlined, value: 'wol'),
     UuiMenuItem(translate('Always connect via relay'),
         icon: Icons.hub_outlined, value: 'relay'),
-    if (id.isNotEmpty && isWindows)
+    if (id.isNotEmpty && canCreateDesktopShortcut())
       UuiMenuItem(translate('Create desktop shortcut'),
           icon: Icons.link_outlined, value: 'shortcut'),
   ]);

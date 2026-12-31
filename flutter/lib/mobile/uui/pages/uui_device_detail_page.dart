@@ -225,6 +225,12 @@ class UuiDeviceDetailPage extends StatelessWidget {
     );
   }
 
+  /// Legacy peer cards only offer WOL on discovered (LAN) peers, where the
+  /// MAC address is known; hide it for peers coming from favorites / recent /
+  /// address book.
+  bool _isDiscovered(Peer peer) =>
+      gFFI.lanPeersModel.peers.any((p) => p.id == peer.id);
+
   void _showDeviceMenu(BuildContext context, Peer? peer) {
     uuiMobileOptionSheet<String>(
       context,
@@ -234,8 +240,9 @@ class UuiDeviceDetailPage extends StatelessWidget {
             icon: Icons.edit_outlined, value: 'rename'),
         UuiMobileOption(translate('Favorite'),
             icon: Icons.bookmark_outlined, value: 'fav'),
-        UuiMobileOption(translate('WOL'),
-            icon: Icons.power_settings_new_outlined, value: 'wol'),
+        if (peer != null && _isDiscovered(peer))
+          UuiMobileOption(translate('WOL'),
+              icon: Icons.power_settings_new_outlined, value: 'wol'),
         UuiMobileOption(translate('Always connect via relay'),
             icon: Icons.hub_outlined, value: 'relay'),
         UuiMobileOption(translate('Delete'),
@@ -307,6 +314,18 @@ class UuiDeviceDetailPage extends StatelessWidget {
     if (favs.remove(peer.id)) {
       await bind.mainStoreFav(favs: favs);
       bind.mainLoadFavPeers();
+    }
+    // The detail page aggregates peers from every source, so remove from each
+    // list the peer can belong to (legacy peer cards do the same per tab):
+    // address book peers are deleted through the AB model, discovered peers
+    // through `mainRemoveDiscovered`, and recent peers through
+    // `mainRemovePeer`.
+    if (gFFI.abModel.peersModel.peers.any((p) => p.id == peer.id)) {
+      await gFFI.abModel.deletePeers([peer.id]);
+    }
+    if (gFFI.lanPeersModel.peers.any((p) => p.id == peer.id)) {
+      await bind.mainRemoveDiscovered(id: peer.id);
+      bind.mainLoadLanPeers();
     }
     await bind.mainRemovePeer(id: peer.id);
     bind.mainLoadRecentPeers();

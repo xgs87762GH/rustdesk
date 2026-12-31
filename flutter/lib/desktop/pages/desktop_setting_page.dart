@@ -6,6 +6,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common.dart';
+import 'package:flutter_hbb/common/feature_gates.dart';
 import 'package:flutter_hbb/common/widgets/audio_input.dart';
 import 'package:flutter_hbb/common/widgets/setting_widgets.dart';
 import 'package:flutter_hbb/consts.dart';
@@ -51,22 +52,15 @@ class DesktopSettingPage extends StatefulWidget {
   final SettingsTabKey initialTabkey;
   static final List<SettingsTabKey> tabKeys = [
     // UU prototype: "账户" pinned first, then 常规/安全/网络/显示/打印机/关于.
-    if (!bind.isDisableAccount()) SettingsTabKey.account,
-    if (bind.mainGetBuildinOption(key: kOptionHideGeneralSetting) != 'Y')
-      SettingsTabKey.general,
-    if (!isWeb &&
-        !bind.isOutgoingOnly() &&
-        !bind.isDisableSettings() &&
-        bind.mainGetBuildinOption(key: kOptionHideSecuritySetting) != 'Y')
-      SettingsTabKey.safety,
-    if (!bind.isDisableSettings() &&
-        bind.mainGetBuildinOption(key: kOptionHideNetworkSetting) != 'Y')
-      SettingsTabKey.network,
-    if (!bind.isIncomingOnly()) SettingsTabKey.display,
-    if (isWindows &&
-        !bind.isDisableSettings() &&
-        bind.mainGetBuildinOption(key: kOptionHideRemotePrinterSetting) != 'Y')
-      SettingsTabKey.printer,
+    // Visibility rules live in `common/feature_gates.dart` so the UUI
+    // shortcuts (status bar relay link, Change ID / Change Password pills,
+    // settings deep links) and the tab bar always agree.
+    if (canOpenAccountSettingsTab()) SettingsTabKey.account,
+    if (canOpenGeneralSettingsTab()) SettingsTabKey.general,
+    if (canOpenSecuritySettingsTab()) SettingsTabKey.safety,
+    if (canOpenNetworkSettingsTab()) SettingsTabKey.network,
+    if (canOpenDisplaySettingsTab()) SettingsTabKey.display,
+    if (canOpenPrinterSettingsTab()) SettingsTabKey.printer,
     SettingsTabKey.about,
   ];
 

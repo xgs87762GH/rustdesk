@@ -8,6 +8,7 @@ import 'package:get/get.dart';
 import 'package:provider/provider.dart';
 
 import '../../common.dart';
+import '../../common/feature_gates.dart';
 import '../../common/widgets/dialog.dart';
 import '../../consts.dart';
 import '../../models/platform_model.dart';
@@ -26,8 +27,7 @@ class ServerPage extends StatefulWidget implements PageShape {
   final icon = const Icon(Icons.miscellaneous_services_rounded);
 
   @override
-  final appBarActions = (!bind.isDisableSettings() &&
-          bind.mainGetBuildinOption(key: kOptionHideSecuritySetting) != 'Y')
+  final appBarActions = canEditLocalSecuritySettings()
       ? [_DropDownAction()]
       : [];
 
@@ -60,20 +60,20 @@ class _DropDownAction extends StatelessWidget {
 
           final approveMode = gFFI.serverModel.approveMode;
           final verificationMethod = gFFI.serverModel.verificationMethod;
-          final showPasswordOption = approveMode != 'click';
+          final showPasswordOption = showPasswordEntries(approveMode);
           final isApproveModeFixed = isOptionFixed(kOptionApproveMode);
           final isNumericOneTimePasswordFixed =
-              isOptionFixed(kOptionAllowNumericOneTimePassword);
+              !canEditNumericOneTimePassword();
           final isAllowNumericOneTimePassword =
               gFFI.serverModel.allowNumericOneTimePassword;
           return [
-            if (!isChangeIdDisabled())
+            if (canShowChangeId())
               PopupMenuItem(
-                enabled: gFFI.serverModel.connectStatus > 0,
+                enabled: canChangeId(gFFI.serverModel.connectStatus),
                 value: "changeID",
                 child: Text(translate("Change ID")),
               ),
-            if (!isChangeIdDisabled()) const PopupMenuDivider(),
+            if (canShowChangeId()) const PopupMenuDivider(),
             PopupMenuItem(
               value: 'AcceptSessionsViaPassword',
               child: listTile(
@@ -93,21 +93,19 @@ class _DropDownAction extends StatelessWidget {
               enabled: !isApproveModeFixed,
             ),
             if (showPasswordOption) const PopupMenuDivider(),
-            if (showPasswordOption &&
-                verificationMethod != kUseTemporaryPassword &&
-                !isChangePermanentPasswordDisabled())
+            if (canShowPermanentPasswordEntry(approveMode, verificationMethod))
               PopupMenuItem(
                 value: "setPermanentPassword",
                 child: Text(translate("Set permanent password")),
               ),
-            if (showPasswordOption &&
-                verificationMethod != kUsePermanentPassword)
+            if (canShowTemporaryPasswordEntries(
+                    approveMode, verificationMethod))
               PopupMenuItem(
                 value: "setTemporaryPasswordLength",
                 child: Text(translate("One-time password length")),
               ),
-            if (showPasswordOption &&
-                verificationMethod != kUsePermanentPassword)
+            if (canShowTemporaryPasswordEntries(
+                    approveMode, verificationMethod))
               PopupMenuItem(
                 value: "allowNumericOneTimePassword",
                 child: listTile(translate("Numeric one-time password"),
@@ -337,8 +335,8 @@ class ServerInfo extends StatelessWidget {
     final serverModel = Provider.of<ServerModel>(context);
     final id = model.serverId.value.text;
     final passwd = model.serverPasswd.value.text;
-    final showOneTime = serverModel.approveMode != 'click' &&
-        serverModel.verificationMethod != kUsePermanentPassword;
+    final showOneTime = canShowOneTimePassword(
+        serverModel.approveMode, serverModel.verificationMethod);
 
     void copyToClipboard(String value) {
       Clipboard.setData(ClipboardData(text: value));
@@ -500,9 +498,11 @@ class ServerInfo extends StatelessWidget {
                   segButton(
                     translate('Stop service'),
                     running,
-                    () {
-                      if (running) serverModel.toggleService();
-                    },
+                    hideStopServiceOnAndroid()
+                        ? null
+                        : () {
+                            if (running) serverModel.toggleService();
+                          },
                   ),
                 ],
               ),
@@ -565,8 +565,7 @@ class _PermissionCheckerState extends State<PermissionChecker> {
   Widget build(BuildContext context) {
     final serverModel = Provider.of<ServerModel>(context);
     final hasAudioPermission = androidVersion >= 30;
-    final hideStopService = isAndroid &&
-        bind.mainGetBuildinOption(key: kOptionHideStopService) == 'Y';
+    final hideStopService = hideStopServiceOnAndroid();
     return PaddingCard(
         title: translate("Permissions"),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -593,10 +592,7 @@ class _PermissionCheckerState extends State<PermissionChecker> {
             serverModel.fileOk,
             serverModel.toggleFile,
           ),
-          if (isAndroid &&
-              !bind.isDisableSettings() &&
-              !bind.isOutgoingOnly() &&
-              bind.mainGetBuildinOption(key: kOptionHideSecuritySetting) != 'Y')
+          if (isAndroid && canEditLocalSecuritySettings())
             ListTile(
               dense: true,
               contentPadding:

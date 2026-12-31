@@ -117,25 +117,32 @@ class _UuiDesktopShellState extends State<UuiDesktopShell> {
   }
 
   SettingsTabKey _settingsTabFor(String request) {
+    // Deep links are only offered for tabs that exist, but resolve defensively
+    // too: a request for a hidden tab (e.g. Network under
+    // `hide-network-settings`) must land on the first available tab instead of
+    // a tab that was filtered out of `tabKeys`.
+    final available = DesktopSettingPage.tabKeys;
+    final fallback =
+        available.isEmpty ? SettingsTabKey.general : available.first;
+    SettingsTabKey resolve(SettingsTabKey key) =>
+        available.contains(key) ? key : fallback;
     switch (request) {
       case 'Safety':
-        return SettingsTabKey.safety;
+        return resolve(SettingsTabKey.safety);
       case 'General':
-        return SettingsTabKey.general;
+        return resolve(SettingsTabKey.general);
       case 'Network':
-        return SettingsTabKey.network;
+        return resolve(SettingsTabKey.network);
       case 'Display':
-        return SettingsTabKey.display;
+        return resolve(SettingsTabKey.display);
       case 'Printer':
-        return SettingsTabKey.printer;
+        return resolve(SettingsTabKey.printer);
       case 'About':
-        return SettingsTabKey.about;
+        return resolve(SettingsTabKey.about);
       case 'Account':
-        return SettingsTabKey.account;
+        return resolve(SettingsTabKey.account);
       default:
-        return DesktopSettingPage.tabKeys.isEmpty
-            ? SettingsTabKey.general
-            : DesktopSettingPage.tabKeys.first;
+        return fallback;
     }
   }
 }

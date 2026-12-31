@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common.dart';
+import 'package:flutter_hbb/common/feature_gates.dart';
 import 'package:flutter_hbb/common/shared_state.dart';
 import 'package:flutter_hbb/common/widgets/dialog.dart';
 import 'package:flutter_hbb/common/widgets/login.dart';
@@ -666,10 +667,8 @@ List<TTextMenu> toolbarControls(BuildContext context, String id, FFI ffi) {
   }
   // restart
   if (isDefaultConn &&
-      perms['restart'] != false &&
-      (pi.platform == kPeerPlatformLinux ||
-          pi.platform == kPeerPlatformWindows ||
-          pi.platform == kPeerPlatformMacOS)) {
+      canRestartRemoteDevice(
+          peerPlatform: pi.platform, restartPermission: perms['restart'])) {
     v.add(
       TTextMenu(
           child: Text(translate('Restart remote device')),
@@ -679,7 +678,9 @@ List<TTextMenu> toolbarControls(BuildContext context, String id, FFI ffi) {
     );
   }
   // insertLock
-  if (isDefaultConn && !ffiModel.viewOnly && ffi.ffiModel.keyboard) {
+  if (isDefaultConn &&
+      canLockRemoteSession(
+          viewOnly: ffiModel.viewOnly, keyboard: ffi.ffiModel.keyboard)) {
     v.add(
       TTextMenu(
           child: Text(translate('Insert Lock')),
@@ -728,9 +729,9 @@ List<TTextMenu> toolbarControls(BuildContext context, String id, FFI ffi) {
     ));
   }
   // record
-  if (!(isDesktop || isWeb) &&
-      bind.mainGetLocalOption(key: kOptionHideRecordingButton) != 'Y' &&
-      (ffi.recordingModel.start || (perms["recording"] != false))) {
+  if (canRecordSession(
+      recording: ffi.recordingModel.start,
+      recordingPermission: perms['recording'])) {
     v.add(TTextMenu(
         child: Row(
           children: [
@@ -756,11 +757,8 @@ List<TTextMenu> toolbarControls(BuildContext context, String id, FFI ffi) {
   // 2. Mobile, copy the image to the clipboard
   if ((isDefaultConn || ffi.connType == ConnType.viewCamera) &&
       isDesktop &&
-      bind.mainGetBuildinOption(key: kOptionHideToolbarScreenshot) != 'Y') {
-    final isScreenshotSupported = bind.sessionGetCommonSync(
-        sessionId: sessionId, key: 'is_screenshot_supported', param: '');
-    if ('true' == isScreenshotSupported) {
-      v.add(TTextMenu(
+      canTakeScreenshot(sessionId)) {
+    v.add(TTextMenu(
         child: Text(ffi.ffiModel.timerScreenshot != null
             ? '${translate('Taking screenshot')} ...'
             : translate('Take screenshot')),
@@ -794,7 +792,6 @@ List<TTextMenu> toolbarControls(BuildContext context, String id, FFI ffi) {
               },
         actionId: kShortcutActionScreenshot,
       ));
-    }
   }
   // fingerprint
   if (!(isDesktop || isWebDesktop)) {

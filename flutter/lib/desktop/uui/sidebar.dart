@@ -52,6 +52,13 @@ class _UuiSidebarState extends State<UuiSidebar> {
   }
 
   void _navigate(UuiDesktopView view) {
+    // A sidebar entry can only be clicked when it is visible, but guard the
+    // peer-tab sync as well: forcing `setCurrentTab` to a disabled / hidden
+    // tab (e.g. Address book with account disabled, Discovered with
+    // discovery disabled) would desync the legacy peer views from the tab
+    // model.
+    final tabIndex = _tabIndexFor(view);
+    if (tabIndex != null && !_tabVisible(tabIndex)) return;
     if (view == UuiDesktopView.home) {
       uuiFeaturedPeerId.value = '';
     }
@@ -66,7 +73,6 @@ class _UuiSidebarState extends State<UuiSidebar> {
     }
     // Sync the underlying peer tab model so the existing device list / AB
     // pull logic remains consistent with the sidebar selection.
-    final tabIndex = _tabIndexFor(view);
     if (tabIndex != null) {
       final model = gFFI.peerTabModel;
       if (model.currentTab != tabIndex) {
@@ -81,6 +87,14 @@ class _UuiSidebarState extends State<UuiSidebar> {
         gFFI.groupModel.pull(force: true);
       }
     }
+  }
+
+  /// Whether the legacy peer tab at [index] exists for this build / account /
+  /// local visibility setting (`isDisableAb`, `isDisableGroupPanel`,
+  /// `isDisableAccount`, `disable-discovery-panel`, user-hidden tabs).
+  bool _tabVisible(int index) {
+    final visible = gFFI.peerTabModel.isVisibleEnabled;
+    return index >= 0 && index < visible.length && visible[index];
   }
 
   int? _tabIndexFor(UuiDesktopView view) {
@@ -203,47 +217,56 @@ class _UuiSidebarState extends State<UuiSidebar> {
                             onTap: () => _navigate(UuiDesktopView.assist),
                           ),
                           if (!widget.incomingOnly) ...[
-                            _tile(
-                              theme,
-                              icon: Icons.history_rounded,
-                              label: translate('Recent sessions'),
-                              selected: current == UuiDesktopView.recent,
-                              onTap: () => _navigate(UuiDesktopView.recent),
-                              grayIcon: true,
-                            ),
-                            _tile(
-                              theme,
-                              icon: Icons.bookmark_rounded,
-                              label: translate('Favorite devices'),
-                              selected: current == UuiDesktopView.favorites,
-                              onTap: () => _navigate(UuiDesktopView.favorites),
-                              grayIcon: true,
-                            ),
-                            _tile(
-                              theme,
-                              icon: Icons.explore_rounded,
-                              label: translate('Discovered'),
-                              selected: current == UuiDesktopView.discovered,
-                              onTap: () => _navigate(UuiDesktopView.discovered),
-                              grayIcon: true,
-                            ),
-                            _tile(
-                              theme,
-                              icon: Icons.import_contacts_rounded,
-                              label: translate('Address book'),
-                              selected: current == UuiDesktopView.addressBook,
-                              onTap: () =>
-                                  _navigate(UuiDesktopView.addressBook),
-                              grayIcon: true,
-                            ),
-                            _tile(
-                              theme,
-                              icon: Icons.group_rounded,
-                              label: translate('Accessible devices'),
-                              selected: current == UuiDesktopView.accessible,
-                              onTap: () => _navigate(UuiDesktopView.accessible),
-                              grayIcon: true,
-                            ),
+                            if (_tabVisible(0))
+                              _tile(
+                                theme,
+                                icon: Icons.history_rounded,
+                                label: translate('Recent sessions'),
+                                selected: current == UuiDesktopView.recent,
+                                onTap: () => _navigate(UuiDesktopView.recent),
+                                grayIcon: true,
+                              ),
+                            if (_tabVisible(1))
+                              _tile(
+                                theme,
+                                icon: Icons.bookmark_rounded,
+                                label: translate('Favorite devices'),
+                                selected: current == UuiDesktopView.favorites,
+                                onTap: () =>
+                                    _navigate(UuiDesktopView.favorites),
+                                grayIcon: true,
+                              ),
+                            if (_tabVisible(2))
+                              _tile(
+                                theme,
+                                icon: Icons.explore_rounded,
+                                label: translate('Discovered'),
+                                selected: current == UuiDesktopView.discovered,
+                                onTap: () =>
+                                    _navigate(UuiDesktopView.discovered),
+                                grayIcon: true,
+                              ),
+                            if (_tabVisible(3))
+                              _tile(
+                                theme,
+                                icon: Icons.import_contacts_rounded,
+                                label: translate('Address book'),
+                                selected:
+                                    current == UuiDesktopView.addressBook,
+                                onTap: () =>
+                                    _navigate(UuiDesktopView.addressBook),
+                                grayIcon: true,
+                              ),
+                            if (_tabVisible(4))
+                              _tile(
+                                theme,
+                                icon: Icons.group_rounded,
+                                label: translate('Accessible devices'),
+                                selected: current == UuiDesktopView.accessible,
+                                onTap: () =>
+                                    _navigate(UuiDesktopView.accessible),
+                                grayIcon: true,
+                              ),
                           ],
                         ],
                       ],

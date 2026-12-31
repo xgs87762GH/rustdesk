@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_hbb/consts.dart';
+import 'package:flutter_hbb/common/feature_gates.dart';
 import 'package:flutter_hbb/desktop/uui/actions.dart';
 import 'package:flutter_hbb/desktop/uui/navigation.dart';
 import 'package:flutter_hbb/desktop/uui/service_state.dart';
@@ -61,9 +61,7 @@ class _UuiAssistPageState extends State<UuiAssistPage> {
     // The "Security" tab (and the Change ID / permanent password entries) are
     // omitted from the settings tabs under these build options. Hide the
     // shortcuts instead of letting them land on an unrelated first tab.
-    final canOpenSafety = !bind.isDisableSettings() &&
-        !bind.isOutgoingOnly() &&
-        bind.mainGetBuildinOption(key: kOptionHideSecuritySetting) != 'Y';
+    final canOpenSafety = canOpenSecuritySettingsTab();
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
       child: Center(
@@ -169,6 +167,13 @@ class _UuiAssistPageState extends State<UuiAssistPage> {
                           onTap: () => uuiOpenSettings(tab: 'Safety')),
                     Obx(() {
                       final running = !svcStopped.value;
+                      // Same policy as the legacy General settings card:
+                      // outgoing-only deployments never show service control,
+                      // and `hide-stop-service` hides "Stop" while running
+                      // (a stopped service can still be started).
+                      if (!canShowStopService(running: running)) {
+                        return const SizedBox.shrink();
+                      }
                       return UuiPill(
                         running
                             ? translate('Stop service')

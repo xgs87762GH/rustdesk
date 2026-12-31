@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/common.dart';
+import 'package:flutter_hbb/common/feature_gates.dart';
 import 'package:flutter_hbb/common/shared_state.dart';
 import 'package:flutter_hbb/common/widgets/dialog.dart';
 import 'package:flutter_hbb/common/widgets/toolbar.dart';
@@ -388,21 +389,21 @@ class _RemoteOperationDrawerState extends State<RemoteOperationDrawer> {
   // ---------------- 更多 ----------------
 
   Widget _buildMorePanel() {
-    final hideRecording =
-        bind.mainGetLocalOption(key: kOptionHideRecordingButton) == 'Y';
-    final canRecord = !hideRecording &&
-        (ffi.recordingModel.start ||
-            ffiModel.permissions['recording'] != false);
-    final showScreenshot =
-        bind.mainGetBuildinOption(key: kOptionHideToolbarScreenshot) != 'Y' &&
-            bind.sessionGetCommonSync(
-                    sessionId: ffi.sessionId,
-                    key: 'is_screenshot_supported',
-                    param: '') ==
-                'true';
+    final canRecord = canRecordSession(
+      recording: ffi.recordingModel.start,
+      recordingPermission: ffiModel.permissions['recording'],
+    );
+    final showScreenshot = canTakeScreenshot(ffi.sessionId);
     // Same gate as the shared toolbar: locking the remote session needs write
     // access and the peer to grant keyboard input.
-    final canLock = !ffiModel.viewOnly && ffiModel.keyboard;
+    final canLock = canLockRemoteSession(
+        viewOnly: ffiModel.viewOnly, keyboard: ffiModel.keyboard);
+    // Desktop peers only, and only when the peer grants the restart
+    // permission (legacy toolbar `perms['restart'] != false`).
+    final canRestart = canRestartRemoteDevice(
+      peerPlatform: ffiModel.pi.platform,
+      restartPermission: ffiModel.permissions['restart'],
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -447,11 +448,7 @@ class _RemoteOperationDrawerState extends State<RemoteOperationDrawer> {
           padding: EdgeInsets.zero,
           children: [
             // Restart only exists on desktop peers and needs confirmation.
-            if ([
-              kPeerPlatformWindows,
-              kPeerPlatformMacOS,
-              kPeerPlatformLinux
-            ].contains(ffiModel.pi.platform))
+            if (canRestart)
               _linkRow(
                   const Icon(Icons.restart_alt,
                       color: Colors.white70, size: 20),

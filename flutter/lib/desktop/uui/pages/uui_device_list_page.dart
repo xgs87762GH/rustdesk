@@ -398,7 +398,8 @@ class _UuiDeviceListPageState extends State<UuiDeviceListPage> {
                 builder: (btnCtx) => Tooltip(
                   message: translate('More'),
                   child: InkWell(
-                    onTap: () => uuiShowQuickStripMore(btnCtx, peer.id),
+                    onTap: () => uuiShowQuickStripMore(btnCtx, peer.id,
+                        peerPlatform: peer.platform),
                     borderRadius: BorderRadius.circular(6),
                     child: Padding(
                       padding: const EdgeInsets.all(6),
