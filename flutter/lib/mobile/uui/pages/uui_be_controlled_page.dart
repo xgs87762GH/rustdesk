@@ -212,6 +212,7 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
     String? value,
     VoidCallback? onTap,
   }) {
+    final enabled = onTap != null;
     return InkWell(
       onTap: onTap,
       child: Padding(
@@ -225,12 +226,15 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
                 color: theme.accentSoft,
                 borderRadius: BorderRadius.circular(9),
               ),
-              child: Icon(icon, size: 17, color: theme.accent),
+              child: Icon(icon,
+                  size: 17, color: enabled ? theme.accent : theme.muted),
             ),
             const SizedBox(width: 10),
             Expanded(
               child: Text(label,
-                  style: TextStyle(fontSize: 13.5, color: theme.text)),
+                  style: TextStyle(
+                      fontSize: 13.5,
+                      color: enabled ? theme.text : theme.muted)),
             ),
             if (value != null)
               Text(value,
@@ -342,6 +346,58 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
       [translate('Enable clipboard'), model.clipboardOk],
     ];
     final authorizedCount = perms.where((p) => p[1] == true).length;
+
+    // Mirror the policy / verification gates of the legacy ServerPage overflow
+    // menu so the card cannot bypass build-option locks (disable-settings,
+    // hide-security-settings, disable-change-id, disable-change-permanent-
+    // password, fixed options) or offer password entries when the peer is set
+    // to "accept via click" only. Change Path is an Android-only feature.
+    final showPasswordOption = model.approveMode != 'click';
+    final tmpEnabled = model.verificationMethod != kUsePermanentPassword;
+    final permEnabled = model.verificationMethod != kUseTemporaryPassword;
+    final localSettingsLocked = bind.isDisableSettings() ||
+        bind.isOutgoingOnly() ||
+        bind.mainGetBuildinOption(key: kOptionHideSecuritySetting) == 'Y';
+    final canChangeId = model.connectStatus > 0;
+    final numericOptFixed = isOptionFixed(kOptionAllowNumericOneTimePassword);
+    final hideStopService = isAndroid &&
+        bind.mainGetBuildinOption(key: kOptionHideStopService) == 'Y';
+
+    final localSettingsRows = <Widget>[
+      if (!isChangeIdDisabled())
+        _navRow(theme,
+            icon: Icons.badge_outlined,
+            label: translate('Change ID'),
+            onTap: canChangeId ? () => changeIdDialog() : null),
+      if (showPasswordOption && permEnabled && !isChangePermanentPasswordDisabled())
+        _navRow(theme,
+            icon: Icons.key_outlined,
+            label: translate('Set permanent password'),
+            onTap: () => setPasswordDialog()),
+      if (showPasswordOption && tmpEnabled)
+        _navRow(theme,
+            icon: Icons.password_outlined,
+            label: translate('One-time password length'),
+            onTap: () => setTemporaryPasswordLengthDialog(gFFI.dialogManager)),
+      if (showPasswordOption && tmpEnabled)
+        _navRow(theme,
+            icon: Icons.numbers_rounded,
+            label: translate('Numeric one-time password'),
+            value: model.allowNumericOneTimePassword
+                ? translate('On')
+                : translate('Off'),
+            onTap: numericOptFixed
+                ? null
+                : () {
+                    model.switchAllowNumericOneTimePassword();
+                    model.updatePasswordModel();
+                  }),
+      if (isAndroid)
+        _navRow(theme,
+            icon: Icons.folder_outlined,
+            label: translate('Change Path'),
+            onTap: _changePath),
+    ];
 
     return [
       // Blue gradient "本机被控信息" card.
@@ -512,40 +568,15 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
         ),
       ),
 
-      _sectionHeader(theme, translate('Local settings')),
-      UuiMobileCard(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
-        child: Column(
-          children: [
-            _navRow(theme,
-                icon: Icons.badge_outlined,
-                label: translate('Change ID'),
-                onTap: () => changeIdDialog()),
-            _navRow(theme,
-                icon: Icons.key_outlined,
-                label: translate('Set permanent password'),
-                onTap: () => setPasswordDialog()),
-            _navRow(theme,
-                icon: Icons.password_outlined,
-                label: translate('One-time password length'),
-                onTap: () => setTemporaryPasswordLengthDialog(gFFI.dialogManager)),
-            _navRow(theme,
-                icon: Icons.numbers_rounded,
-                label: translate('Numeric one-time password'),
-                value: model.allowNumericOneTimePassword
-                    ? translate('On')
-                    : translate('Off'),
-                onTap: () {
-                  model.switchAllowNumericOneTimePassword();
-                  model.updatePasswordModel();
-                }),
-            _navRow(theme,
-                icon: Icons.folder_outlined,
-                label: translate('Change Path'),
-                onTap: _changePath),
-          ],
+      if (!localSettingsLocked && localSettingsRows.isNotEmpty) ...[
+        _sectionHeader(theme, translate('Local settings')),
+        UuiMobileCard(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+          child: Column(
+            children: localSettingsRows,
+          ),
         ),
-      ),
+      ],
 
       const SizedBox(height: 10),
       UuiMobileCard(
@@ -560,11 +591,12 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
                 style: TextStyle(fontSize: 12, color: theme.secondary),
               ),
             ),
-            _pillButton(
-                theme,
-                translate(model.isStart ? 'Stop service' : 'Start service'),
-                outlined: true,
-                onTap: () => model.toggleService()),
+            if (!hideStopService)
+              _pillButton(
+                  theme,
+                  translate(model.isStart ? 'Stop service' : 'Start service'),
+                  outlined: true,
+                  onTap: () => model.toggleService()),
           ],
         ),
       ),

@@ -256,7 +256,7 @@ Future<String?> uuiMobileInputDialog(
   required String title,
   required String label,
   String hint = '',
-  String okLabel = 'OK',
+  String? okLabel,
 }) {
   return showDialog<String>(
     context: context,
@@ -264,7 +264,7 @@ Future<String?> uuiMobileInputDialog(
       title: title,
       label: label,
       hint: hint,
-      okLabel: okLabel,
+      okLabel: okLabel ?? translate('OK'),
     ),
   );
 }
@@ -349,9 +349,12 @@ Future<bool> uuiMobileConfirm(
   BuildContext context, {
   required String title,
   required String content,
-  String okLabel = 'OK',
+  String? okLabel,
 }) async {
   final theme = UuiMobileTheme.of(context);
+  // Default parameter values must be const, so the localized fallback is
+  // resolved here instead of in the signature.
+  final okText = okLabel ?? translate('OK');
   final result = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
@@ -366,7 +369,7 @@ Future<bool> uuiMobileConfirm(
             onPressed: () => Navigator.of(ctx).pop(false),
             child: Text(translate('Cancel'))),
         TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true), child: Text(okLabel)),
+            onPressed: () => Navigator.of(ctx).pop(true), child: Text(okText)),
       ],
     ),
   );

@@ -252,6 +252,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _setSearchController.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }

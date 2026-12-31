@@ -451,10 +451,14 @@ Future<bool> showUuiConfirm(
   BuildContext context, {
   required String title,
   required String content,
-  String okLabel = 'OK',
-  String cancelLabel = 'Cancel',
+  String? okLabel,
+  String? cancelLabel,
 }) async {
   final theme = UuiTheme.of(context);
+  // Default parameter values must be const, so the localized fallbacks are
+  // resolved here instead of in the signature.
+  final okText = okLabel ?? translate('OK');
+  final cancelText = cancelLabel ?? translate('Cancel');
   final result = await showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
@@ -466,9 +470,9 @@ Future<bool> showUuiConfirm(
           style:
               TextStyle(fontSize: 12.5, color: theme.secondary, height: 1.6)),
       actions: [
-        UuiButton(cancelLabel, onPressed: () => Navigator.of(ctx).pop(false)),
+        UuiButton(cancelText, onPressed: () => Navigator.of(ctx).pop(false)),
         const SizedBox(width: 8),
-        UuiButton(okLabel,
+        UuiButton(okText,
             primary: true, onPressed: () => Navigator.of(ctx).pop(true)),
       ],
     ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common.dart';
+import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/uui/navigation.dart';
 import 'package:flutter_hbb/desktop/uui/theme.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
@@ -109,7 +110,11 @@ class UuiLocalInfoRow extends StatelessWidget {
                             Icons.refresh_rounded,
                             translate('Refresh Password'),
                             () => bind.mainUpdateTemporaryPassword()),
-                      if (!bind.isDisableSettings())
+                      if (!bind.isDisableSettings() &&
+                          !bind.isOutgoingOnly() &&
+                          bind.mainGetBuildinOption(
+                                  key: kOptionHideSecuritySetting) !=
+                              'Y')
                         iconBtn(
                             Icons.edit_outlined,
                             translate('Change Password'),

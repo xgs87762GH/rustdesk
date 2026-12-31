@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_hbb/consts.dart';
 import 'package:flutter_hbb/desktop/uui/actions.dart';
 import 'package:flutter_hbb/desktop/uui/navigation.dart';
 import 'package:flutter_hbb/desktop/uui/service_state.dart';
@@ -57,6 +58,12 @@ class _UuiAssistPageState extends State<UuiAssistPage> {
     // connect block is meaningless there: only the local ID / password card
     // is shown.
     final incomingOnly = bind.isIncomingOnly();
+    // The "Security" tab (and the Change ID / permanent password entries) are
+    // omitted from the settings tabs under these build options. Hide the
+    // shortcuts instead of letting them land on an unrelated first tab.
+    final canOpenSafety = !bind.isDisableSettings() &&
+        !bind.isOutgoingOnly() &&
+        bind.mainGetBuildinOption(key: kOptionHideSecuritySetting) != 'Y';
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
       child: Center(
@@ -151,12 +158,15 @@ class _UuiAssistPageState extends State<UuiAssistPage> {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    UuiPill(translate('Set permanent password'),
-                        onTap: () => uuiOpenSettings(tab: 'Safety')),
-                    UuiPill(translate('Change ID'),
-                        onTap: () => uuiOpenSettings(tab: 'Safety')),
-                    UuiPill(translate('Permissions & whitelist'),
-                        onTap: () => uuiOpenSettings(tab: 'Safety')),
+                    if (canOpenSafety && !isChangePermanentPasswordDisabled())
+                      UuiPill(translate('Set permanent password'),
+                          onTap: () => uuiOpenSettings(tab: 'Safety')),
+                    if (canOpenSafety && !isChangeIdDisabled())
+                      UuiPill(translate('Change ID'),
+                          onTap: () => uuiOpenSettings(tab: 'Safety')),
+                    if (canOpenSafety)
+                      UuiPill(translate('Permissions & whitelist'),
+                          onTap: () => uuiOpenSettings(tab: 'Safety')),
                     Obx(() {
                       final running = !svcStopped.value;
                       return UuiPill(

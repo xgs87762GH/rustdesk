@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -45,7 +46,6 @@ class RemoteOperationDrawer extends StatefulWidget {
 
 class _RemoteOperationDrawerState extends State<RemoteOperationDrawer> {
   _OpPanel _panel = _OpPanel.op;
-  bool _recording = false;
   final _scrollController = ScrollController();
 
   bool _loaded = false;
@@ -388,6 +388,21 @@ class _RemoteOperationDrawerState extends State<RemoteOperationDrawer> {
   // ---------------- 更多 ----------------
 
   Widget _buildMorePanel() {
+    final hideRecording =
+        bind.mainGetLocalOption(key: kOptionHideRecordingButton) == 'Y';
+    final canRecord = !hideRecording &&
+        (ffi.recordingModel.start ||
+            ffiModel.permissions['recording'] != false);
+    final showScreenshot =
+        bind.mainGetBuildinOption(key: kOptionHideToolbarScreenshot) != 'Y' &&
+            bind.sessionGetCommonSync(
+                    sessionId: ffi.sessionId,
+                    key: 'is_screenshot_supported',
+                    param: '') ==
+                'true';
+    // Same gate as the shared toolbar: locking the remote session needs write
+    // access and the peer to grant keyboard input.
+    final canLock = !ffiModel.viewOnly && ffiModel.keyboard;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -404,32 +419,30 @@ class _RemoteOperationDrawerState extends State<RemoteOperationDrawer> {
                     color: Colors.white70, size: 20),
                 translate('Text chat'),
                 widget.onChat),
-            _linkRow(
-                const Icon(Icons.screenshot_monitor,
-                    color: Colors.white70, size: 20),
-                translate('Take screenshot'), () {
-              bind.sessionTakeScreenshot(
-                  sessionId: ffi.sessionId,
-                  display: ffiModel.pi.currentDisplay);
-            }),
+            if (showScreenshot)
+              _linkRow(
+                  const Icon(Icons.screenshot_monitor,
+                      color: Colors.white70, size: 20),
+                  translate('Take screenshot'), _takeScreenshot),
           ],
         ),
-        _card(children: [
-          _row(
-            label: _recording
-                ? translate('Stop session recording')
-                : translate('Start session recording'),
-            trailing: _toggle(_recording, (v) {
-              setState(() => _recording = v);
-              bind.sessionRecordScreen(sessionId: ffi.sessionId, start: v);
-            }),
-            onTap: () {
-              final v = !_recording;
-              setState(() => _recording = v);
-              bind.sessionRecordScreen(sessionId: ffi.sessionId, start: v);
+        if (canRecord)
+          AnimatedBuilder(
+            animation: ffi.recordingModel,
+            builder: (context, _) {
+              final recording = ffi.recordingModel.start;
+              return _card(children: [
+                _row(
+                  label: recording
+                      ? translate('Stop session recording')
+                      : translate('Start session recording'),
+                  trailing:
+                      _toggle(recording, (_) => ffi.recordingModel.toggle()),
+                  onTap: () => ffi.recordingModel.toggle(),
+                ),
+              ]);
             },
           ),
-        ]),
         _card(
           padding: EdgeInsets.zero,
           children: [
@@ -445,10 +458,12 @@ class _RemoteOperationDrawerState extends State<RemoteOperationDrawer> {
                   translate('Restart remote device'),
                   () => showRestartRemoteDevice(ffiModel.pi, widget.peerId,
                       ffi.sessionId, ffi.dialogManager)),
-            _linkRow(
-                const Icon(Icons.lock_outline, color: Colors.white70, size: 20),
-                translate('Lock remote device'),
-                () => bind.sessionLockScreen(sessionId: ffi.sessionId)),
+            if (canLock)
+              _linkRow(
+                  const Icon(Icons.lock_outline,
+                      color: Colors.white70, size: 20),
+                  translate('Lock remote device'),
+                  () => bind.sessionLockScreen(sessionId: ffi.sessionId)),
             _linkRow(
                 const Icon(Icons.link_off, color: Color(0xFFFF8E8E), size: 20),
                 translate('Disconnect'),
@@ -458,6 +473,28 @@ class _RemoteOperationDrawerState extends State<RemoteOperationDrawer> {
         ),
       ],
     );
+  }
+
+  void _takeScreenshot() {
+    // 30s cooldown shared with the desktop toolbar / shortcut: the core
+    // `screenshot` event handler clears `timerScreenshot` as soon as the
+    // response (or an error) arrives.
+    if (ffiModel.timerScreenshot != null) return;
+    if (ffiModel.pi.currentDisplay == kAllDisplayValue) {
+      msgBox(
+          ffi.sessionId,
+          'custom-nook-nocancel-hasclose-info',
+          'Take screenshot',
+          'screenshot-merged-screen-not-supported-tip',
+          '',
+          ffi.dialogManager);
+      return;
+    }
+    bind.sessionTakeScreenshot(
+        sessionId: ffi.sessionId, display: ffiModel.pi.currentDisplay);
+    ffiModel.timerScreenshot = Timer(const Duration(seconds: 30), () {
+      ffiModel.timerScreenshot = null;
+    });
   }
 
   // ---------------- shared widgets ----------------
