@@ -443,18 +443,29 @@ pub fn try_set_options(m: HashMap<String, String>) -> hbb_common::ResultType<()>
     }
     #[cfg(any(target_os = "android", target_os = "ios"))]
     {
+        // Compare against the previous option set so that unrelated changes
+        // (e.g. 2FA / trusted-device settings in set_auth_option, which passes
+        // the full option map) do not restart the mediator on every toggle.
+        let old = Config::get_options();
         crate::trusted_devices::config::set_options(m.clone())?;
-        // Keep in sync with the single-key path in main_set_option: on Android,
-        // changing these connection-related options must restart the mediator,
-        // and on iOS the rendezvous server must be re-tested.
-        if m.keys().any(|k| {
-            k == "custom-rendezvous-server"
-                || k == "relay-server"
-                || k == "key"
-                || k == "api-server"
-                || k == keys::OPTION_ALLOW_WEBSOCKET
-                || k == keys::OPTION_DISABLE_UDP
-        }) {
+        let connection_keys = [
+            "custom-rendezvous-server",
+            "relay-server",
+            "key",
+            "api-server",
+            keys::OPTION_ALLOW_WEBSOCKET,
+            keys::OPTION_DISABLE_UDP,
+        ];
+        let connection_changed = connection_keys
+            .iter()
+            .any(|k| old.get(*k) != m.get(*k));
+        let tls_changed =
+            old.get(keys::OPTION_ALLOW_INSECURE_TLS_FALLBACK)
+                != m.get(keys::OPTION_ALLOW_INSECURE_TLS_FALLBACK);
+        if tls_changed {
+            hbb_common::tls::reset_tls_cache();
+        }
+        if connection_changed {
             #[cfg(target_os = "android")]
             crate::rendezvous_mediator::RendezvousMediator::restart();
             #[cfg(target_os = "ios")]

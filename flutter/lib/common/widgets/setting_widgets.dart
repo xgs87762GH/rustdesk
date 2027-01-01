@@ -160,10 +160,14 @@ customImageQualitySetting() {
 
 List<Widget> ServerConfigImportExportWidgets(
   List<TextEditingController> controllers,
-  List<RxString> errMsgs,
-) {
+  List<RxString> errMsgs, {
+  bool Function()? isClosed,
+}) {
   import() {
     Clipboard.getData(Clipboard.kTextPlain).then((value) {
+      // The dialog may have closed while awaiting the clipboard channel;
+      // writing to a disposed controller would throw in debug builds.
+      if (isClosed?.call() ?? false) return;
       importConfig(controllers, errMsgs, value?.text);
     });
   }

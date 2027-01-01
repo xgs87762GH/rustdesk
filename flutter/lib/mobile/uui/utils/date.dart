@@ -12,11 +12,11 @@ import 'package:flutter/material.dart';
 /// Formats the long date line, e.g. `2026年12月30日 星期三` /
 /// `Wednesday, December 30, 2026` according to the app locale.
 String uuiFormatDate(BuildContext context, DateTime now) {
-  final l10n = Localizations.of<MaterialLocalizations>(
-      context, MaterialLocalizations);
+  final l10n =
+      Localizations.of<MaterialLocalizations>(context, MaterialLocalizations);
   if (l10n != null) return l10n.formatFullDate(now);
-  final lang =
-      WidgetsBinding.instance.platformDispatcher.locale.languageCode.toLowerCase();
+  final lang = WidgetsBinding.instance.platformDispatcher.locale.languageCode
+      .toLowerCase();
   return _fallbackDate(now, lang);
 }
 
@@ -28,6 +28,7 @@ String uuiFormatClock(DateTime t) {
 
 /// Formats a session duration as `HH:mm:ss`.
 String uuiFormatDuration(Duration d) {
+  if (d.isNegative) d = Duration.zero;
   String two(int v) => v.toString().padLeft(2, '0');
   final h = two(d.inHours);
   final m = two(d.inMinutes.remainder(60));

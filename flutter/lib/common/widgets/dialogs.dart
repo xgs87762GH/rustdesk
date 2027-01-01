@@ -71,15 +71,26 @@ void showServerSettings(OverlayDialogManager dialogManager,
 /// completes (any close path: buttons, mask click, back button, dismissAll).
 /// The actual disposal runs in a post-frame callback so the overlay entry is
 /// fully removed from the tree before the controllers go away.
-void disposeDialogControllers(
-    Future<dynamic> dialogFuture, List<TextEditingController> controllers) {
+/// Returns a guard closure that reports whether the controllers have been
+/// disposed, so asynchronous callbacks (e.g. clipboard import) can avoid
+/// writing to a disposed controller.
+bool Function() disposeDialogControllers(
+    Future<dynamic> dialogFuture, List<TextEditingController> controllers,
+    {void Function()? onClose}) {
+  var disposed = false;
   dialogFuture.whenComplete(() {
+    // Mark closed as soon as the dialog future settles, before the post-frame
+    // callback actually disposes the controllers, so async callbacks racing
+    // with dialog dismissal never write into a controller about to be disposed.
+    disposed = true;
+    onClose?.call();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       for (final c in controllers) {
         c.dispose();
       }
     });
-  });
+  }).catchError((_) {});
+  return () => disposed;
 }
 
 void showServerSettingsWithValue(
@@ -89,6 +100,7 @@ void showServerSettingsWithValue(
   const labelWidth = 120.0;
   const labelSpacing = 8.0;
   var isInProgress = false;
+  var dialogClosed = false;
   final idCtrl = TextEditingController(text: serverConfig.idServer);
   final relayCtrl = TextEditingController(text: serverConfig.relayServer);
   final apiCtrl = TextEditingController(text: serverConfig.apiServer);
@@ -163,7 +175,8 @@ void showServerSettingsWithValue(
       title: Row(
         children: [
           Expanded(child: Text(translate('ID/Relay Server'))),
-          ...ServerConfigImportExportWidgets(controllers, errMsgs),
+          ...ServerConfigImportExportWidgets(controllers, errMsgs,
+              isClosed: () => dialogClosed),
         ],
       ),
       content: ConstrainedBox(
@@ -235,7 +248,8 @@ void showServerSettingsWithValue(
       ],
     );
   });
-  disposeDialogControllers(dialogFuture, controllers);
+  disposeDialogControllers(dialogFuture, controllers,
+      onClose: () => dialogClosed = true);
 }
 
 TextFormField serverSettingsTextFormField({

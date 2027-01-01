@@ -2005,9 +2005,20 @@ impl Connection<'_> {
             return;
         }
         self.last_lock_check = Instant::now();
-        let locked = tokio::task::spawn_blocking(crate::platform::is_logon_screen)
-            .await
-            .unwrap_or_default();
+        let locked = match tokio::task::spawn_blocking(crate::platform::is_logon_screen).await {
+            Ok(locked) => locked,
+            Err(e) => {
+                hbb_common::throttled_log!(
+                    Duration::from_secs(60),
+                    error,
+                    "Failed to check the logon screen: {}",
+                    e
+                );
+                // Do not overwrite last_lock_status with a guessed value;
+                // skip this update so the next tick can retry.
+                return;
+            }
+        };
         if self.last_lock_status == Some(locked) {
             return;
         }
@@ -2211,11 +2222,12 @@ impl Connection<'_> {
             // The check spawns a subprocess (loginctl/ioreg) on Linux/macOS:
             // run it off the async executor, matching
             // report_lock_status_if_changed below.
-            let is_logon_screen = tokio::task::spawn_blocking(crate::platform::is_logon_screen)
-                .await
-                .unwrap_or_default();
-            self.last_lock_status = Some(is_logon_screen);
-            platform_additions.insert("is_logon_screen".into(), json!(is_logon_screen));
+            if let Ok(is_logon_screen) =
+                tokio::task::spawn_blocking(crate::platform::is_logon_screen).await
+            {
+                self.last_lock_status = Some(is_logon_screen);
+                platform_additions.insert("is_logon_screen".into(), json!(is_logon_screen));
+            }
         }
 
         #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]

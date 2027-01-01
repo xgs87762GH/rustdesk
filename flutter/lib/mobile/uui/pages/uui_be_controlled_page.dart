@@ -148,7 +148,9 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
     final pending = _pendingClient(model);
     final since = _requestSince;
     if (pending == null || since == null || _autoRejected) return;
-    if (_now.difference(since).inSeconds < _autoRejectSeconds) return;
+    // Use the wall clock directly: while idle the ticker does not update _now,
+    // so a cached _now could be stale when a request first appears.
+    if (DateTime.now().difference(since).inSeconds < _autoRejectSeconds) return;
     _autoRejected = true;
     model.sendLoginResponse(pending, false);
   }
@@ -1099,6 +1101,11 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
         builder: (context, model, _) {
           final real = _realState(model);
           final state = (kDebugMode ? _manualState : null) ?? real;
+          // Entering a non-idle state is driven by Consumer<ServerModel>, not
+          // by this State's ticker, so _now may still be stale from before a
+          // long idle period. Refresh it on state transitions so session
+          // durations / countdowns never start negative or expired.
+          if (state != _renderedState) _now = DateTime.now();
           _renderedState = state;
 
           final pending = _pendingClient(model);
