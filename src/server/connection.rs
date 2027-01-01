@@ -427,6 +427,10 @@ pub struct Connection<'a> {
     // update only when it changes.
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     last_lock_status: Option<bool>,
+    // Last time the lock/logon-screen state was queried; the check spawns a
+    // subprocess on some platforms, so it is throttled.
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
+    last_lock_check: Instant,
     // by peer
     ip: String,
     // by peer
@@ -669,6 +673,8 @@ impl Connection<'_> {
             show_remote_cursor: false,
             #[cfg(not(any(target_os = "android", target_os = "ios")))]
             last_lock_status: None,
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
+            last_lock_check: Instant::now(),
             follow_remote_cursor: false,
             follow_remote_window: false,
             multi_ui_session: false,
@@ -1988,11 +1994,20 @@ impl Connection<'_> {
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     async fn report_lock_status_if_changed(&mut self) {
         // The login response already carries the initial value; only push
-        // changes once the peer is authorized.
-        if !self.authorized {
+        // changes once the peer is authorized. Only remote-control sessions
+        // need the lock hint (file transfer / port forward never show it).
+        if !self.authorized || !self.is_authed_remote_conn() {
             return;
         }
-        let locked = crate::platform::is_logon_screen();
+        // The check spawns a subprocess (`loginctl`/`ioreg`) on Linux/macOS,
+        // so it is throttled and run off the async executor.
+        if self.last_lock_check.elapsed() < Duration::from_secs(5) {
+            return;
+        }
+        self.last_lock_check = Instant::now();
+        let locked = tokio::task::spawn_blocking(crate::platform::is_logon_screen)
+            .await
+            .unwrap_or_default();
         if self.last_lock_status == Some(locked) {
             return;
         }
@@ -2191,10 +2206,16 @@ impl Connection<'_> {
 
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         {
-            platform_additions.insert(
-                "is_logon_screen".into(),
-                json!(crate::platform::is_logon_screen()),
-            );
+            // Seed the change-detection baseline so the first second-timer
+            // tick does not re-push the same value the response already carried.
+            // The check spawns a subprocess (loginctl/ioreg) on Linux/macOS:
+            // run it off the async executor, matching
+            // report_lock_status_if_changed below.
+            let is_logon_screen = tokio::task::spawn_blocking(crate::platform::is_logon_screen)
+                .await
+                .unwrap_or_default();
+            self.last_lock_status = Some(is_logon_screen);
+            platform_additions.insert("is_logon_screen".into(), json!(is_logon_screen));
         }
 
         #[cfg(any(target_os = "linux", target_os = "windows", target_os = "macos"))]

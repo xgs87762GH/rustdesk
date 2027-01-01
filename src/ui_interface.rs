@@ -442,7 +442,25 @@ pub fn try_set_options(m: HashMap<String, String>) -> hbb_common::ResultType<()>
         *OPTIONS.lock().unwrap() = m;
     }
     #[cfg(any(target_os = "android", target_os = "ios"))]
-    crate::trusted_devices::config::set_options(m)?;
+    {
+        crate::trusted_devices::config::set_options(m.clone())?;
+        // Keep in sync with the single-key path in main_set_option: on Android,
+        // changing these connection-related options must restart the mediator,
+        // and on iOS the rendezvous server must be re-tested.
+        if m.keys().any(|k| {
+            k == "custom-rendezvous-server"
+                || k == "relay-server"
+                || k == "key"
+                || k == "api-server"
+                || k == keys::OPTION_ALLOW_WEBSOCKET
+                || k == keys::OPTION_DISABLE_UDP
+        }) {
+            #[cfg(target_os = "android")]
+            crate::rendezvous_mediator::RendezvousMediator::restart();
+            #[cfg(target_os = "ios")]
+            crate::common::test_rendezvous_server();
+        }
+    }
     Ok(())
 }
 

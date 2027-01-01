@@ -57,7 +57,11 @@ class _DesktopTabPageState extends State<DesktopTabPage> with WindowListener {
         selectedIcon: Icons.home_sharp,
         unselectedIcon: Icons.home_outlined,
         closable: false,
-        page: const UuiDesktopShell()));
+        // The tab bar is no longer rendered; this registration only feeds
+        // isInHomePage()/closeBy(). Use a placeholder so a restored legacy
+        // tab renderer could never mount a second UuiDesktopShell (two 1s
+        // service-sync timers).
+        page: const SizedBox.shrink()));
   }
 
   @override

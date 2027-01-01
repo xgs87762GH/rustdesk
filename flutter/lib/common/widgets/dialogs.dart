@@ -67,6 +67,21 @@ void showServerSettings(OverlayDialogManager dialogManager,
       ServerConfig.fromOptions(options), dialogManager, setState);
 }
 
+/// Disposes dialog-owned [TextEditingController]s once the dialog future
+/// completes (any close path: buttons, mask click, back button, dismissAll).
+/// The actual disposal runs in a post-frame callback so the overlay entry is
+/// fully removed from the tree before the controllers go away.
+void disposeDialogControllers(
+    Future<dynamic> dialogFuture, List<TextEditingController> controllers) {
+  dialogFuture.whenComplete(() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      for (final c in controllers) {
+        c.dispose();
+      }
+    });
+  });
+}
+
 void showServerSettingsWithValue(
     ServerConfig serverConfig,
     OverlayDialogManager dialogManager,
@@ -90,7 +105,7 @@ void showServerSettingsWithValue(
     apiServerMsg,
   ];
 
-  dialogManager.show((setState, close, context) {
+  final dialogFuture = dialogManager.show((setState, close, context) {
     Future<bool> submit() async {
       setState(() {
         isInProgress = true;
@@ -220,6 +235,7 @@ void showServerSettingsWithValue(
       ],
     );
   });
+  disposeDialogControllers(dialogFuture, controllers);
 }
 
 TextFormField serverSettingsTextFormField({
@@ -301,7 +317,7 @@ void setPasswordDialog({VoidCallback? notEmptyCallback}) async {
   final showStatusTipOnMobile =
       statusTip.isNotEmpty && !isDesktop && !isWebDesktop;
 
-  gFFI.dialogManager.show((setState, close, context) {
+  final dialogFuture = gFFI.dialogManager.show((setState, close, context) {
     updateCanSubmit() {
       canSubmit = p0.text.trim().isNotEmpty || p1.text.trim().isNotEmpty;
     }
@@ -511,6 +527,7 @@ void setPasswordDialog({VoidCallback? notEmptyCallback}) async {
       onCancel: close,
     );
   });
+  disposeDialogControllers(dialogFuture, [p0, p1]);
 }
 
 void changeSocks5Proxy() async {
@@ -536,7 +553,7 @@ void changeSocks5Proxy() async {
   final isOptFixed = isOptionFixed(optionProxyUrl);
 
   var isInProgress = false;
-  gFFI.dialogManager.show((setState, close, context) {
+  final dialogFuture = gFFI.dialogManager.show((setState, close, context) {
     submit() async {
       setState(() {
         proxyMsg = '';
@@ -682,5 +699,6 @@ void changeSocks5Proxy() async {
       onCancel: close,
     );
   });
+  disposeDialogControllers(
+      dialogFuture, [proxyController, userController, pwdController]);
 }
-

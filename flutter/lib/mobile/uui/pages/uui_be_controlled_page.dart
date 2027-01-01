@@ -44,6 +44,9 @@ const _autoRejectSeconds = 45;
 class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
   _BeState? _manualState;
   _BeState _lastRealState = _BeState.idle;
+  // Effective state as of the last build; drives whether the 1s ticker needs
+  // to rebuild at all (idle renders neither a clock nor a countdown).
+  _BeState? _renderedState;
   Timer? _ticker;
   DateTime _now = DateTime.now();
   DateTime? _requestSince;
@@ -73,7 +76,11 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
         // ServerPage used to do it every 3s).
         if (widget.root) _refreshId();
       }
-      setState(() => _now = DateTime.now());
+      // Skip the full-page rebuild while in standby: only 请求 / 被控中 /
+      // 后台 render elapsed time, countdown or clock.
+      if (_renderedState != null && _renderedState != _BeState.idle) {
+        setState(() => _now = DateTime.now());
+      }
       _maybeAutoReject();
     });
   }
@@ -147,9 +154,8 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
   }
 
   _BeState _realState(ServerModel model) {
-    final pending = model.clients
-        .where((c) => !c.authorized && !c.disconnected)
-        .toList();
+    final pending =
+        model.clients.where((c) => !c.authorized && !c.disconnected).toList();
     if (pending.isNotEmpty) return _BeState.request;
     final active =
         model.clients.where((c) => c.authorized && !c.disconnected).toList();
@@ -186,7 +192,8 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
   // Building blocks
   // ---------------------------------------------------------------------------
 
-  Widget _sectionHeader(UuiMobileTheme theme, String title, {String? trailing}) {
+  Widget _sectionHeader(UuiMobileTheme theme, String title,
+      {String? trailing}) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 14, 4, 8),
       child: Row(
@@ -238,8 +245,7 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
                       color: enabled ? theme.text : theme.muted)),
             ),
             if (value != null)
-              Text(value,
-                  style: TextStyle(fontSize: 11.5, color: theme.muted)),
+              Text(value, style: TextStyle(fontSize: 11.5, color: theme.muted)),
             Icon(Icons.chevron_right_rounded, size: 18, color: theme.muted),
           ],
         ),
@@ -353,8 +359,8 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
     // disable-change-id, disable-change-permanent-password, fixed options) or
     // offer password entries when the peer is set to "accept via click" only.
     // Change Path is an Android-only feature.
-    final showOneTime = canShowOneTimePassword(
-        model.approveMode, model.verificationMethod);
+    final showOneTime =
+        canShowOneTimePassword(model.approveMode, model.verificationMethod);
     final localSettingsLocked = !canEditLocalSecuritySettings();
     final hideStopService = hideStopServiceOnAndroid();
     final tmpEntries = canShowTemporaryPasswordEntries(
@@ -519,8 +525,7 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.copy_rounded,
-                          size: 16, color: theme.accent),
+                      Icon(Icons.copy_rounded, size: 16, color: theme.accent),
                       const SizedBox(width: 6),
                       Text(translate('Copy and share'),
                           style: TextStyle(
@@ -598,11 +603,9 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
               ),
             ),
             if (!hideStopService)
-              _pillButton(
-                  theme,
+              _pillButton(theme,
                   translate(model.isStart ? 'Stop service' : 'Start service'),
-                  outlined: true,
-                  onTap: () => model.toggleService()),
+                  outlined: true, onTap: () => model.toggleService()),
           ],
         ),
       ),
@@ -683,16 +686,17 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
                               fontWeight: FontWeight.w700,
                               color: theme.text)),
                       const SizedBox(height: 3),
-                      Text(translate('Requesting remote control of this device'),
-                          style: TextStyle(
-                              fontSize: 12, color: theme.secondary)),
+                      Text(
+                          translate('Requesting remote control of this device'),
+                          style:
+                              TextStyle(fontSize: 12, color: theme.secondary)),
                     ],
                   ),
                 ),
                 if (client.incomingVoiceCall || client.inVoiceCall)
                   Container(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 10, vertical: 4),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                     decoration: BoxDecoration(
                       color: theme.accentSoft,
                       borderRadius: BorderRadius.circular(12),
@@ -866,13 +870,13 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(translate('The partner is viewing this screen'),
-                      style: const TextStyle(fontSize: 11, color: Colors.white)),
+                      style:
+                          const TextStyle(fontSize: 11, color: Colors.white)),
                 ),
                 const Spacer(),
                 Text(uuiFormatClock(_now),
                     style: TextStyle(
-                        fontSize: 11,
-                        color: Colors.white.withOpacity(0.85))),
+                        fontSize: 11, color: Colors.white.withOpacity(0.85))),
               ],
             ),
             Padding(
@@ -1001,8 +1005,7 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
                 const SizedBox(height: 4),
                 Text(uuiFormatDate(context, now),
                     style: TextStyle(
-                        fontSize: 13,
-                        color: Colors.white.withOpacity(0.85))),
+                        fontSize: 13, color: Colors.white.withOpacity(0.85))),
               ],
             ),
             UuiMobileCard(
@@ -1096,17 +1099,17 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
         builder: (context, model, _) {
           final real = _realState(model);
           final state = (kDebugMode ? _manualState : null) ?? real;
+          _renderedState = state;
 
           final pending = _pendingClient(model);
           final active = _activeClient(model);
 
           List<Widget> body;
           if (state == _BeState.request) {
-            body = _requestBody(
-                model, pending ?? _previewClient(), theme);
+            body = _requestBody(model, pending ?? _previewClient(), theme);
           } else if (state == _BeState.active) {
-            body = _activeBody(model,
-                active ?? _previewClient(authorized: true), theme);
+            body = _activeBody(
+                model, active ?? _previewClient(authorized: true), theme);
           } else if (state == _BeState.bg) {
             body = _bgBody(context, model, theme);
           } else {
@@ -1167,8 +1170,7 @@ class _UuiBeControlledPageState extends State<UuiBeControlledPage> {
     );
   }
 
-  Widget _stateSwitcher(
-      UuiMobileTheme theme, _BeState state, _BeState real) {
+  Widget _stateSwitcher(UuiMobileTheme theme, _BeState state, _BeState real) {
     final items = <(_BeState, String)>[
       (_BeState.idle, translate('Standby')),
       (_BeState.request, translate('Request')),

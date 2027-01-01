@@ -141,8 +141,7 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
   @override
   void initState() {
     super.initState();
-    var initialIndex =
-        DesktopSettingPage.tabKeys.indexOf(widget.initialTabkey);
+    var initialIndex = DesktopSettingPage.tabKeys.indexOf(widget.initialTabkey);
     if (initialIndex == -1) {
       initialIndex = 0;
     }
@@ -463,7 +462,6 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
       ),
     );
   }
-
 
   Widget _header(BuildContext context) {
     final settingsText = Text(
@@ -1166,7 +1164,6 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
   bool get wantKeepAlive => true;
   // Security settings are always editable; no install-time unlock gate.
   bool locked = false;
-  final scrollController = ScrollController();
 
   @override
   Widget build(BuildContext context) {
@@ -1815,7 +1812,21 @@ class _NetworkState extends State<_Network> with AutomaticKeepAliveClientMixin {
   @override
   bool get wantKeepAlive => true;
 
-  final scrollController = ScrollController();
+  // Relay fallback delay field state. Kept in the State (not rebuilt per
+  // build) so typing survives unrelated setState() calls and the controller
+  // is disposed exactly once.
+  final TextEditingController _relayFallbackDelayCtrl = TextEditingController(
+      text: bind.mainGetLocalOption(key: kOptionRelayFallbackDelay));
+  final RxString _relayFallbackTyped =
+      RxString(bind.mainGetLocalOption(key: kOptionRelayFallbackDelay));
+  final RxString _relayFallbackSaved =
+      RxString(bind.mainGetLocalOption(key: kOptionRelayFallbackDelay));
+
+  @override
+  void dispose() {
+    _relayFallbackDelayCtrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1954,14 +1965,9 @@ class _NetworkState extends State<_Network> with AutomaticKeepAliveClientMixin {
   }
 
   List<Widget> webrtcOptions(BuildContext context) {
-    final stored = bind.mainGetLocalOption(key: kOptionRelayFallbackDelay);
-    final controller = TextEditingController(text: stored);
-    // What the field holds against what is saved. Apply is offered only while
-    // the two differ, so an untouched field shows no button at all, and neither
-    // does one typed back to its saved value or cleared when nothing was saved
-    // — the state an "edited" flag alone would still call dirty.
-    final typed = RxString(stored);
-    final saved = RxString(stored);
+    final controller = _relayFallbackDelayCtrl;
+    final typed = _relayFallbackTyped;
+    final saved = _relayFallbackSaved;
     return [
       _OptionCheckBox(
         context,
